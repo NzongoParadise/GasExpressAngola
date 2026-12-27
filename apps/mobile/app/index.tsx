@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   RefreshControl,
   SafeAreaView,
@@ -32,9 +33,12 @@ type Seller = {
 
 type Tab = 'home' | 'orders' | 'profile';
 
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL ??
-  (process.env.EXPO_OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000');
+// Android Emulator uses 10.0.2.2 to reach the host machine.
+// On a physical phone, replace this with the computer's LAN IP address.
+const API_BASE_URL = Platform.select({
+  android: 'http://10.0.2.2:4000',
+  default: 'http://localhost:4000',
+}) ?? 'http://localhost:4000';
 
 function isProduct(value: unknown): value is Product {
   if (typeof value !== 'object' || value === null) return false;
@@ -276,7 +280,7 @@ export default function Home() {
                   <Text style={styles.errorTitle}>Não foi possível carregar o marketplace</Text>
                   <Text style={styles.errorText}>{error}</Text>
                   <Text style={styles.errorHint}>
-                    Confirme se a API está activa e se EXPO_PUBLIC_API_URL aponta para o endereço correcto.
+                    Confirme se a API está activa e se o endereço API_BASE_URL aponta para o endereço correcto.
                   </Text>
                   <Pressable onPress={refresh} style={styles.retryButton}>
                     <Text style={styles.retryButtonText}>Tentar novamente</Text>
