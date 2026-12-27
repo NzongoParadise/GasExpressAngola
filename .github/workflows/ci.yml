@@ -7,6 +7,22 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://gas:gas@localhost:5432/gas_express?schema=public
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_DB: gas_express
+          POSTGRES_USER: gas
+          POSTGRES_PASSWORD: gas
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gas -d gas_express"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -17,9 +33,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Preview initial Prisma migration
-        run: |
-          export DATABASE_URL="postgresql://gas:gas@localhost:5432/gas_express"
-          pnpm --filter @gas/api exec prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script | tee "$RUNNER_TEMP/initial-migration.sql"
+      - run: pnpm --filter @gas/api db:generate
+      - run: pnpm --filter @gas/api exec prisma validate
+      - run: pnpm --filter @gas/api db:migrate:deploy
       - run: pnpm typecheck
       - run: pnpm build
