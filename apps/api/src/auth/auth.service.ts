@@ -3,7 +3,8 @@ import {
   ConflictException,
   Injectable,
   ServiceUnavailableException,
-  TooManyRequestsException,
+  HttpException,
+  HttpStatus,
   UnauthorizedException,
 } from '@nestjs/common';
 import { OtpPurpose, Prisma, UserRole } from '@prisma/client';
@@ -87,9 +88,9 @@ export class AuthService {
           });
 
           if (recentRequests >= OTP_MAX_REQUESTS_PER_WINDOW) {
-            throw new TooManyRequestsException(
+            throw new HttpException(
               'Limite de pedidos de código atingido. Tente novamente mais tarde.',
-            );
+            , HttpStatus.TOO_MANY_REQUESTS);
           }
 
           const latest = await tx.otpChallenge.findFirst({
@@ -99,9 +100,9 @@ export class AuthService {
           });
 
           if (latest && now.getTime() - latest.createdAt.getTime() < OTP_COOLDOWN_MS) {
-            throw new TooManyRequestsException(
+            throw new HttpException(
               'Aguarde um minuto antes de pedir outro código.',
-            );
+            , HttpStatus.TOO_MANY_REQUESTS);
           }
 
           return tx.otpChallenge.create({
@@ -123,9 +124,9 @@ export class AuthService {
         'code' in error &&
         error.code === 'P2034'
       ) {
-        throw new TooManyRequestsException(
+        throw new HttpException(
           'Já existe um pedido de código em processamento. Tente novamente.',
-        );
+        , HttpStatus.TOO_MANY_REQUESTS);
       }
 
       throw error;
