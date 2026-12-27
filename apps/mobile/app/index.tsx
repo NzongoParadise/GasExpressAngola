@@ -62,6 +62,12 @@ type SellerProductItem = {
   };
 };
 
+type GlobalCatalogProduct = {
+  id: string;
+  name: string;
+  capacityKg: string;
+};
+
 // Android Emulator uses 10.0.2.2 to reach the host machine.
 // On a physical phone, replace this with the computer's LAN IP address.
 const AUTH_TOKEN_KEY = 'gas-express-access-token';
@@ -195,6 +201,10 @@ export default function Home() {
   const [sellerApplicationName, setSellerApplicationName] = useState('');
   const [sellerProfile, setSellerProfile] = useState<SellerProfile | null>(null);
   const [sellerProducts, setSellerProducts] = useState<SellerProductItem[]>([]);
+  const [sellerCatalog, setSellerCatalog] = useState<GlobalCatalogProduct[]>([]);
+  const [selectedCatalogProductId, setSelectedCatalogProductId] = useState('');
+  const [newSellerPrice, setNewSellerPrice] = useState('');
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
   const [sellerLoading, setSellerLoading] = useState(false);
   const [sellerError, setSellerError] = useState<string | null>(null);
   const [stockDrafts, setStockDrafts] = useState<Record<string, string>>({});
@@ -294,6 +304,7 @@ export default function Home() {
     if (!authToken || !authUser?.roles.includes('SELLER')) {
       setSellerProfile(null);
       setSellerProducts([]);
+      setSellerCatalog([]);
       setSellerLoading(false);
       return;
     }
@@ -318,20 +329,35 @@ export default function Home() {
         setSellerProfile(profile as SellerProfile);
 
         if (profile?.approved === true) {
-          const productsResponse = await fetch(API_BASE_URL + '/seller/products', {
-            headers: { Accept: 'application/json', Authorization: 'Bearer ' + authToken },
-          });
+          const [productsResponse, catalogResponse] = await Promise.all([
+            fetch(API_BASE_URL + '/seller/products', {
+              headers: { Accept: 'application/json', Authorization: 'Bearer ' + authToken },
+            }),
+            fetch(API_BASE_URL + '/catalog/products', {
+              headers: { Accept: 'application/json' },
+            }),
+          ]);
 
           if (!productsResponse.ok) {
             throw new Error('Não foi possível carregar o catálogo do estabelecimento.');
           }
+          if (!catalogResponse.ok) {
+            throw new Error('Não foi possível carregar o catálogo global de produtos.');
+          }
 
-          const products = await productsResponse.json();
-          if (active && Array.isArray(products)) {
-            setSellerProducts(products as SellerProductItem[]);
+          const [products, catalog] = await Promise.all([
+            productsResponse.json(),
+            catalogResponse.json(),
+          ]);
+          if (active) {
+            setSellerProducts(Array.isArray(products) ? products as SellerProductItem[] : []);
+            setSellerCatalog(
+              Array.isArray(catalog?.items) ? catalog.items as GlobalCatalogProduct[] : [],
+            );
           }
         } else {
           setSellerProducts([]);
+          setSellerCatalog([]);
         }
       } catch (cause) {
         if (active) {
@@ -506,6 +532,107 @@ export default function Home() {
     } catch (cause) {
       setSellerError(
         cause instanceof Error ? cause.message : 'Não foi possível submeter a candidatura.',
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function addSellerProduct() {
+    if (!authToken || !sellerProfile?.approved) return;
+    const price = newSellerPrice.trim();
+
+    if (!selectedCatalogProductId) {
+      setSellerError('Seleccione um produto do catálogo global.');
+      return;
+    }
+    if (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0) {
+      setSellerError('Indique um preço válido e superior a zero em Kz.');
+      return;
+    }
+
+    setAuthBusy(true);
+    setSellerError(null);
+
+    try {
+      const response = await fetch(API_BASE_URL + '/seller/products', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: 'Bearer ' + authToken,
+        },
+        body: JSON.stringify({ productId: selectedCatalogProductId, price }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = Array.isArray(payload?.message)
+          ? payload.message.join(' ')
+          : payload?.message;
+        throw new Error(message || 'Não foi possível associar o produto ao estabelecimento.');
+      }
+
+      const productsResponse = await fetch(API_BASE_URL + '/seller/products', {
+        headers: { Accept: 'application/json', Authorization: 'Bearer ' + authToken },
+      });
+      if (!productsResponse.ok) {
+        throw new Error('O produto foi associado, mas não foi possível actualizar a lista.');
+      }
+      const products = await productsResponse.json();
+      setSellerProducts(Array.isArray(products) ? products as SellerProductItem[] : []);
+      setSelectedCatalogProductId('');
+      setNewSellerPrice('');
+    } catch (cause) {
+      setSellerError(
+        cause instanceof Error ? cause.message : 'Não foi possível associar o produto.',
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function updateSellerPrice(item: SellerProductItem) {
+    if (!authToken) return;
+    const price = (priceDrafts[item.id] || '').trim();
+
+    if (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0) {
+      setSellerError('Indique um preço válido e superior a zero em Kz.');
+      return;
+    }
+
+    setAuthBusy(true);
+    setSellerError(null);
+
+    try {
+      const response = await fetch(
+        API_BASE_URL + '/seller/products/' + encodeURIComponent(item.id) + '/price',
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: 'Bearer ' + authToken,
+          },
+          body: JSON.stringify({ price }),
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = Array.isArray(payload?.message)
+          ? payload.message.join(' ')
+          : payload?.message;
+        throw new Error(message || 'Não foi possível actualizar o preço.');
+      }
+
+      setSellerProducts((current) =>
+        current.map((product) =>
+          product.id === item.id ? { ...product, price: payload.price } : product,
+        ),
+      );
+      setPriceDrafts((current) => ({ ...current, [item.id]: '' }));
+    } catch (cause) {
+      setSellerError(
+        cause instanceof Error ? cause.message : 'Não foi possível actualizar o preço.',
       );
     } finally {
       setAuthBusy(false);
