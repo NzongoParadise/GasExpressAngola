@@ -36,6 +36,6 @@ jobs:
       - run: pnpm --filter @gas/api db:generate
       - run: pnpm --filter @gas/api exec prisma validate
       - run: pnpm --filter @gas/api db:migrate:deploy
-      - run: pnpm --filter @gas/api test -- --runInBand
+      - run: pnpm --filter @gas/api test
       - run: pnpm typecheck
       - run: pnpm build
