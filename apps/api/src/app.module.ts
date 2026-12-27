@@ -5,9 +5,10 @@ import { HealthController } from './health.controller';
 import { MarketplaceController } from './marketplace.controller';
 import { OrdersController } from './orders.controller';
 import { PrismaModule } from './prisma/prisma.module';
+import { SellerModule } from './seller/seller.module';
 
 @Module({
-  imports: [PrismaModule, FinanceModule, AuthModule],
+  imports: [PrismaModule, FinanceModule, AuthModule, SellerModule],
   controllers: [HealthController, MarketplaceController, OrdersController],
 })
 export class AppModule {}
