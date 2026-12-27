@@ -17,6 +17,12 @@
 - [x] API de marketplace passou a consultar vendedores aprovados, produtos e disponibilidade de stock no PostgreSQL, sem arrays fictícios em memória.
 - [x] Contratos de catálogo usam valores monetários como strings decimais, não `number`.
 - [x] Marketplace público tem pesquisa por nome, paginação e detalhe de produtos por vendedor aprovado.
+- [x] Criados endpoints de OTP, registo, login, sessão actual e logout.
+- [x] OTP com hash HMAC, expiração, cooldown, limite de pedidos/tentativas e consumo único; sessões com token aleatório, hash persistido e revogação.
+- [x] Auto-registo atribui apenas `CUSTOMER`; papéis `ADMIN`, `SELLER` e `COURIER` não são auto-atribuíveis.
+- [x] Guard de sessão Bearer e guard/decorator de papéis ligados à base de dados.
+- [x] Migração versionada para OTP e sessões criada; a CI executa `migrate deploy` em PostgreSQL/PostGIS descartável.
+- [x] Código OTP de depuração disponível apenas em `NODE_ENV=development` com `OTP_DEV_RETURN_CODE=true`; pepper obrigatório fora dos testes.
 - [x] App mobile do cliente consulta vendedores/produtos reais, com pesquisa, refrescamento e estados de loading/erro/vazio.
 - [x] Painel administrativo deixou de mostrar métricas/encomendas fictícias e consulta o readiness real da API.
 - [x] Criada calculadora financeira com Prisma.Decimal; tarifas e percentagens são inputs explícitos, sem defaults comerciais inventados.
@@ -33,14 +39,14 @@
 - [x] Typecheck e build passaram numa revisão da branch com Prisma ligado à API.
 - [x] Suite Jest da API executada com sucesso, incluindo os testes da calculadora financeira.
 - [x] Typecheck e build passaram na revisão após a integração inicial do marketplace mobile.
-- [ ] CI das últimas alterações do painel administrativo e da pesquisa/paginação continua em validação.
+- [ ] CI da versão com migração de OTP/sessões, testes de autenticação e painel actualizado continua em validação.
 
 A validação CI usa uma base de dados descartável criada pelo GitHub Actions. Nenhuma base de dados de produção foi ligada ou modificada.
 
 ## Bloqueios de produção ainda abertos
 
-1. Autenticação real por telefone/OTP, sessão/refresh, revogação e recuperação.
-2. Guards, RBAC e verificação de ownership em todos os recursos privados.
+1. Integração com fornecedor SMS angolano, recuperação de conta, política de refresh/gestão de dispositivos e testes E2E de autenticação.
+2. Aplicar guards, RBAC e verificação de ownership a todos os recursos privados; os guards base já existem, mas ainda não há módulos privados operacionais.
 3. Gestão administrativa real de utilizadores, vendedores, estafetas, catálogo e aprovações.
 4. CRUD autenticado de produtos e stock; movimentos e auditoria de inventário.
 5. Reserva/libertação de stock concorrente e idempotente.
