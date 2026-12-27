@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { OtpPurpose, UserRole } from '@prisma/client';
+import { UserRole } from '@prisma/client';
 import { AuthenticatedRequest } from '../auth/authenticated-request';
 import { AuthSessionGuard } from '../auth/auth-session.guard';
 import { Roles } from '../auth/roles.decorator';
