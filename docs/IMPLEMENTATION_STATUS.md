@@ -16,6 +16,9 @@
 - [x] Criada e versionada migração inicial Prisma gerada a partir do schema.
 - [x] API de marketplace passou a consultar vendedores aprovados, produtos e disponibilidade de stock no PostgreSQL, sem arrays fictícios em memória.
 - [x] Contratos de catálogo usam valores monetários como strings decimais, não `number`.
+- [x] Marketplace público tem pesquisa por nome, paginação e detalhe de produtos por vendedor aprovado.
+- [x] App mobile do cliente consulta vendedores/produtos reais, com pesquisa, refrescamento e estados de loading/erro/vazio.
+- [x] Painel administrativo deixou de mostrar métricas/encomendas fictícias e consulta o readiness real da API.
 - [x] Criada calculadora financeira com Prisma.Decimal; tarifas e percentagens são inputs explícitos, sem defaults comerciais inventados.
 - [x] Criados testes unitários para transporte mínimo, comissão, retenção e validação de entradas.
 - [x] Endpoints de encomenda deixaram de devolver confirmações/valores fictícios; respondem 501 até autenticação, ownership, stock transaccional e persistência serem implementados.
@@ -28,7 +31,9 @@
 - [x] `prisma validate` passou.
 - [x] Migração inicial aplicada com sucesso num PostgreSQL/PostGIS descartável.
 - [x] Typecheck e build passaram numa revisão da branch com Prisma ligado à API.
-- [ ] Execução da CI com a nova suite Jest e as últimas alterações financeiras ainda pendente de resultado.
+- [x] Suite Jest da API executada com sucesso, incluindo os testes da calculadora financeira.
+- [x] Typecheck e build passaram na revisão após a integração inicial do marketplace mobile.
+- [ ] CI das últimas alterações do painel administrativo e da pesquisa/paginação continua em validação.
 
 A validação CI usa uma base de dados descartável criada pelo GitHub Actions. Nenhuma base de dados de produção foi ligada ou modificada.
 
@@ -42,7 +47,7 @@ A validação CI usa uma base de dados descartável criada pelo GitHub Actions. 
 6. Criação de encomenda transaccional, snapshot financeiro/endereço e histórico de estados.
 7. Fornecedor de SMS/OTP, gateway de pagamentos, verificação de webhooks, reconciliação e reembolsos.
 8. Atribuição de estafetas, tracking, ETA, prova de entrega e notificações.
-9. Interfaces completas de cliente/vendedor/estafeta/admin, com chamadas reais à API.
+9. Interfaces completas de vendedor/estafeta/admin, bem como checkout, mapa, detalhe completo, tracking e perfil do cliente.
 10. Testes de integração e E2E, rate limits, logs estruturados, observabilidade, backups/restauro e deploy staging.
 
 ## Regra de segurança
