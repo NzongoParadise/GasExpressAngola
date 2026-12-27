@@ -11,7 +11,8 @@
     "db:generate": "prisma generate",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "db:bootstrap-admin": "node ./scripts/bootstrap-admin.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.6",
