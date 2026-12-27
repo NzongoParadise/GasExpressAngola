@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   getAdminSessionToken,
   getApiBaseUrl,
-} from '../../../../../lib/server-api';
+} from '../../../../lib/server-api';
 
 export const dynamic = 'force-dynamic';
 
