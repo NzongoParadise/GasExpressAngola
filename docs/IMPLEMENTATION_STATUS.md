@@ -50,7 +50,7 @@
 - [x] Typecheck e build passaram numa revisão da branch com Prisma ligado à API.
 - [x] Suite Jest da API executada com sucesso, incluindo os testes da calculadora financeira.
 - [x] Typecheck e build passaram na revisão após a integração inicial do marketplace mobile.
-- [ ] CI da revisão com painel administrativo, catálogo global e novas jornadas mobile está a validar os últimos commits; os commits intermédios que falharam por caminhos de importação foram corrigidos. Não declarar esta revisão completa até a execução mais recente terminar em sucesso.
+- [x] CI do commit `5ae3a568f27f6a1527ea771e50116840ff0d13ff` passou integralmente em 27/12/2026: instalação congelada, Prisma generate/validate, migrações aplicadas em PostgreSQL/PostGIS efémero, testes, typecheck e build. [Execução GitHub Actions](https://github.com/NzongoParadise/GasExpressAngola/actions/runs/52159677071).
 
 A validação CI usa uma base de dados descartável criada pelo GitHub Actions. Nenhuma base de dados de produção foi ligada ou modificada.
 
