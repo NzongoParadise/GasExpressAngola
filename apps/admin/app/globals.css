@@ -183,3 +183,61 @@ h1 { margin: 0; font-size: 28px; letter-spacing: -.03em; }
   .sellerActions { grid-column: 2; align-items: flex-start; }
   .systemFooter { text-align: left; }
 }
+
+/* Global product catalog */
+.catalogCreateCard { margin-top: 18px; }
+.catalogCreateForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(140px, .7fr) auto;
+  gap: 13px;
+  align-items: end;
+  padding: 18px 20px 20px;
+}
+.catalogCreateForm label { display: flex; flex-direction: column; gap: 7px; color: #354256; font-size: 11px; font-weight: 800; }
+.catalogCreateForm input {
+  width: 100%;
+  min-height: 43px;
+  border: 1px solid #dfe5ed;
+  border-radius: 10px;
+  padding: 0 12px;
+  color: var(--ink);
+  font-size: 12px;
+  outline: none;
+}
+.catalogCreateForm input:focus { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(244, 123, 32, .12); }
+.catalogCreateForm .primaryAction { min-width: 135px; margin: 0; }
+.catalogList { padding: 4px 20px; }
+.catalogRow {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 0;
+  border-bottom: 1px solid #f0f2f6;
+}
+.catalogRow:last-child { border-bottom: 0; }
+.catalogProductMark {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: #fff1e7;
+  color: #d65f10;
+  font-weight: 900;
+}
+.catalogProductDetails { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.catalogProductDetails strong { color: #273447; font-size: 12px; }
+.catalogProductDetails span { color: #8994a5; font-size: 10px; }
+.catalogStatus { border-radius: 20px; padding: 5px 9px; font-size: 9px; font-weight: 800; }
+.catalogStatus.active { color: #177b50; background: #eaf7f0; }
+.catalogStatus.inactive { color: #7c8798; background: #f3f5f8; }
+.systemFooter { display: flex; justify-content: space-between; align-items: center; }
+.systemFooter a { color: #6f7c91; font-size: 10px; text-decoration: none; }
+.systemFooter a:hover { color: #d65f10; }
+@media (max-width: 760px) {
+  .catalogCreateForm { grid-template-columns: 1fr; }
+  .catalogCreateForm .primaryAction { width: 100%; }
+  .catalogRow { grid-template-columns: 40px minmax(0, 1fr); }
+  .catalogStatus, .catalogRow .secondaryAction { grid-column: 2; justify-self: start; }
+}
