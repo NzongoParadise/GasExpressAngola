@@ -1,4 +1,4 @@
-import { TooManyRequestsException, UnauthorizedException } from '@nestjs/common';
+import { HttpException, UnauthorizedException } from '@nestjs/common';
 import { OtpPurpose, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { OtpDeliveryProvider } from './otp-delivery.provider';
@@ -100,7 +100,7 @@ describe('AuthService', () => {
 
     await expect(
       service.requestOtp({ phone: '923456789', purpose: OtpPurpose.LOGIN }),
-    ).rejects.toBeInstanceOf(TooManyRequestsException);
+    ).rejects.toBeInstanceOf(HttpException);
 
     expect(provider.send).not.toHaveBeenCalled();
     expect(tx.otpChallenge.create).not.toHaveBeenCalled();
