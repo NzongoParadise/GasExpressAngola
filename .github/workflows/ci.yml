@@ -36,6 +36,8 @@ jobs:
       - run: pnpm --filter @gas/api db:generate
       - run: pnpm --filter @gas/api exec prisma validate
       - run: pnpm --filter @gas/api db:migrate:deploy
+      - name: Preview OTP and session migration
+        run: pnpm --filter @gas/api exec prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script
       - run: pnpm --filter @gas/api test
       - run: pnpm typecheck
       - run: pnpm build
