@@ -39,14 +39,13 @@ Este monorepositório contém uma API NestJS, um painel administrativo Next.js, 
 
    A pasta de migrações criada em `apps/api/prisma/migrations` deve ser versionada no Git. Em ambientes partilhados ou de produção, aplicar apenas migrações já versionadas com `pnpm --filter @gas/api db:migrate:deploy`; não usar `db push` nem criar migrações directamente em produção.
 
-5. Configurar o endereço da API para a aplicação mobile:
+5. Configurar o endereço da API para a aplicação mobile, no início de `apps/mobile/app/index.tsx`:
 
-   ```powershell
-   # Android Emulator. Para telemóvel físico, usar o IP LAN do computador.
-   $env:EXPO_PUBLIC_API_URL = "http://10.0.2.2:4000"
-   ```
+   - Android Emulator: `http://10.0.2.2:4000`.
+   - iOS Simulator: `http://localhost:4000`.
+   - Telemóvel físico: usar o IP LAN do computador na mesma rede Wi-Fi, por exemplo `http://192.168.x.x:4000`.
 
-   Em iOS Simulator pode usar `http://localhost:4000`. Num telemóvel físico, o computador e o telefone devem estar na mesma rede e deve ser usado o endereço LAN do computador.
+   O endereço está centralizado na constante `API_BASE_URL`. Em dispositivos físicos, permitir a ligação à porta da API na firewall do computador.
 
 6. Iniciar as aplicações:
 
