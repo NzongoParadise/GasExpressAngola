@@ -25,6 +25,10 @@
 - [x] Código OTP de depuração disponível apenas em `NODE_ENV=development` com `OTP_DEV_RETURN_CODE=true`; pepper obrigatório fora dos testes.
 - [x] App mobile do cliente consulta vendedores/produtos reais, com pesquisa, refrescamento e estados de loading/erro/vazio.
 - [x] Painel administrativo deixou de mostrar métricas/encomendas fictícias e consulta o readiness real da API.
+- [x] Candidatura de vendedor autenticada, com perfil pendente e papel `SELLER` sem aprovação automática.
+- [x] Guard de vendedor aprovado; gestão de catálogo próprio, actualização de preço e ajuste de stock com bloqueio de linha, transacção, movimento e auditoria.
+- [x] Endpoints administrativos para listar candidaturas pendentes e aprovar vendedores, protegidos por sessão e papel `ADMIN`.
+- [x] Comando CLI de utilização única para provisionar o primeiro administrador, sem endpoint público de auto-promoção.
 - [x] Criada calculadora financeira com Prisma.Decimal; tarifas e percentagens são inputs explícitos, sem defaults comerciais inventados.
 - [x] Criados testes unitários para transporte mínimo, comissão, retenção e validação de entradas.
 - [x] Endpoints de encomenda deixaram de devolver confirmações/valores fictícios; respondem 501 até autenticação, ownership, stock transaccional e persistência serem implementados.
@@ -47,8 +51,8 @@ A validação CI usa uma base de dados descartável criada pelo GitHub Actions. 
 
 1. Integração com fornecedor SMS angolano, recuperação de conta, política de refresh/gestão de dispositivos e testes E2E de autenticação.
 2. Aplicar guards, RBAC e verificação de ownership a todos os recursos privados; os guards base já existem, mas ainda não há módulos privados operacionais.
-3. Gestão administrativa real de utilizadores, vendedores, estafetas, catálogo e aprovações.
-4. CRUD autenticado de produtos e stock; movimentos e auditoria de inventário.
+3. Gestão administrativa completa de utilizadores, estafetas, catálogo global, rejeição/suspensão, relatórios e interface visual de aprovações; a API inicial de aprovação de vendedores já existe.
+4. CRUD administrativo do catálogo global, relatórios de inventário e fluxos de stock adicionais (devoluções, perdas e contagem física); listagem, preço e ajuste básico por vendedor já existem.
 5. Reserva/libertação de stock concorrente e idempotente.
 6. Criação de encomenda transaccional, snapshot financeiro/endereço e histórico de estados.
 7. Fornecedor de SMS/OTP, gateway de pagamentos, verificação de webhooks, reconciliação e reembolsos.
