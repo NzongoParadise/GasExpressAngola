@@ -1,42 +1,118 @@
-const metrics = [
-  ['Encomendas hoje', '48', '+12%'],
-  ['Vendas', '480.000 Kz', '+8%'],
-  ['Motoqueiros ativos', '16', '4 em rota'],
-  ['A aguardar aprovação', '7', '5 vendedores'],
+type ApiStatus = 'ready' | 'unavailable';
+
+async function getApiStatus(): Promise<ApiStatus> {
+  const apiUrl = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
+
+  try {
+    const response = await fetch(`${apiUrl.replace(/\/$/, '')}/health/ready`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(2500),
+      headers: { Accept: 'application/json' },
+    });
+
+    if (!response.ok) return 'unavailable';
+    const payload: unknown = await response.json();
+    if (typeof payload !== 'object' || payload === null) return 'unavailable';
+
+    return (payload as { status?: string }).status === 'ready' ? 'ready' : 'unavailable';
+  } catch {
+    return 'unavailable';
+  }
+}
+
+const modules = [
+  'Encomendas',
+  'Vendedores',
+  'Estafetas',
+  'Produtos',
+  'Pagamentos',
+  'Relatórios',
 ];
 
-const orders = [
-  ['GE-1048', 'Maria Costa', 'Posto Central', '12 kg', 'PENDENTE'],
-  ['GE-1047', 'João Manuel', 'Super Gás Talatona', '6 kg', 'ACEITE'],
-  ['GE-1046', 'Ana Silva', 'Posto Central', '12 kg', 'CONCLUÍDA'],
-];
+export default async function Dashboard() {
+  const apiStatus = await getApiStatus();
 
-export default function Dashboard() {
   return (
     <main className="shell">
       <aside className="sidebar">
-        <div className="brand"><span className="brandMark">G</span><strong>Gás Express</strong></div>
-        <nav>
-          {['Dashboard', 'Encomendas', 'Vendedores', 'Motoqueiros', 'Produtos', 'Pagamentos', 'Relatórios'].map((item, index) => (
-            <a className={index === 0 ? 'active' : ''} href="#" key={item}>{item}</a>
+        <div className="brand">
+          <span className="brandMark">G</span>
+          <strong>Gás Express</strong>
+        </div>
+
+        <nav aria-label="Navegação administrativa">
+          <div className="navActive" aria-current="page">Dashboard</div>
+          {modules.map((item) => (
+            <div className="navDisabled" key={item} aria-disabled="true">
+              <span>{item}</span>
+              <small>Em preparação</small>
+            </div>
           ))}
         </nav>
-        <button className="logout">Terminar sessão</button>
-      </aside>
-      <section className="content">
-        <header><div><p>VISÃO GERAL</p><h1>Bom dia, Administrador</h1></div><button className="avatar">AC</button></header>
-        <div className="metrics">
-          {metrics.map(([title, value, trend]) => (
-            <article key={title}><span>{title}</span><strong>{value}</strong><small>{trend}</small></article>
-          ))}
+
+        <div className="sidebarFooter">
+          <span className="sidebarFooterDot" />
+          <span>Autenticação administrativa pendente</span>
         </div>
-        <article className="tableCard">
-          <div className="tableHeader"><div><h2>Encomendas recentes</h2><p>Últimas movimentações da plataforma</p></div><button>Ver todas</button></div>
-          <table>
-            <thead><tr>{['ID', 'Cliente', 'Vendedor', 'Produto', 'Estado'].map((value) => <th key={value}>{value}</th>)}</tr></thead>
-            <tbody>{orders.map((row) => <tr key={row[0]}>{row.map((value, i) => <td key={value}>{i === 4 ? <span className={`status ${value.toLowerCase()}`}>{value}</span> : value}</td>)}</tr>)}</tbody>
-          </table>
-        </article>
+      </aside>
+
+      <section className="content">
+        <header className="pageHeader">
+          <div>
+            <p>ÁREA DE ADMINISTRAÇÃO</p>
+            <h1>Visão geral</h1>
+            <span className="headerDescription">Estado técnico dos serviços do Gás Express Angola.</span>
+          </div>
+          <span className="previewPill">Pré-visualização</span>
+        </header>
+
+        <section className="notice" role="status">
+          <strong>Painel em desenvolvimento</strong>
+          <p>
+            Esta versão ainda não está ligada aos dados operacionais nem dispõe de autenticação
+            administrativa. Não apresenta métricas ou encomendas fictícias como se fossem reais.
+          </p>
+        </section>
+
+        <section className="statusGrid" aria-label="Estado dos serviços">
+          <article className="statusCard">
+            <span className="statusLabel">API e base de dados</span>
+            <strong className={apiStatus === 'ready' ? 'statusValue success' : 'statusValue warning'}>
+              {apiStatus === 'ready' ? 'Disponíveis' : 'Indisponíveis'}
+            </strong>
+            <small>{apiStatus === 'ready' ? 'Verificação /health/ready' : 'Sem ligação ao serviço de prontidão'}</small>
+          </article>
+          <article className="statusCard">
+            <span className="statusLabel">Autenticação</span>
+            <strong className="statusValue neutral">Em implementação</strong>
+            <small>Sem sessão administrativa</small>
+          </article>
+          <article className="statusCard">
+            <span className="statusLabel">Encomendas</span>
+            <strong className="statusValue neutral">Desactivadas</strong>
+            <small>Aguardam autenticação e stock transaccional</small>
+          </article>
+          <article className="statusCard">
+            <span className="statusLabel">Pagamentos</span>
+            <strong className="statusValue neutral">Não integrados</strong>
+            <small>Sem transacções reais activas</small>
+          </article>
+        </section>
+
+        <section className="tableCard">
+          <div className="tableHeader">
+            <div>
+              <h2>Próximas capacidades</h2>
+              <p>Módulos que serão activados após a implementação dos serviços seguros.</p>
+            </div>
+          </div>
+          <div className="capabilityList">
+            <div><span className="capabilityNumber">01</span><div><strong>Gestão de vendedores</strong><p>Registo, validação documental, aprovação e suspensão.</p></div><span className="capabilityState">Pendente</span></div>
+            <div><span className="capabilityNumber">02</span><div><strong>Catálogo e inventário</strong><p>Produtos, preços, movimentos e disponibilidade real.</p></div><span className="capabilityState">Pendente</span></div>
+            <div><span className="capabilityNumber">03</span><div><strong>Operações e entregas</strong><p>Atribuição de estafetas, estados, prova de entrega e incidentes.</p></div><span className="capabilityState">Pendente</span></div>
+            <div><span className="capabilityNumber">04</span><div><strong>Pagamentos e reconciliação</strong><p>Confirmação por fornecedor, webhooks, reembolsos e liquidações.</p></div><span className="capabilityState">Pendente</span></div>
+          </div>
+        </section>
       </section>
     </main>
   );
