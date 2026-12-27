@@ -53,7 +53,25 @@ Este monorepositório contém uma API NestJS, um painel administrativo Next.js, 
    pnpm dev
    ```
 
-## Comandos úteis
+## Autenticação em desenvolvimento
+
+A API inclui endpoints de registo por OTP, início de sessão, consulta da sessão e logout:
+
+- `POST /auth/otp/request` — pede um código de registo (`purpose: "REGISTER"`) ou login (`purpose: "LOGIN"`).
+- `POST /auth/otp/verify` — valida o código e devolve um token Bearer.
+- `GET /auth/me` — consulta o utilizador autenticado.
+- `POST /auth/logout` — revoga a sessão actual.
+
+Os números são normalizados para o formato angolano `+244`. O código expira em cinco minutos e tem limite de tentativas e de pedidos. O auto-registo atribui apenas o papel `CUSTOMER`; os papéis administrativos, de vendedor e estafeta não podem ser escolhidos pelo cliente.
+
+Para testes locais, configure `NODE_ENV=development`, `OTP_DEV_RETURN_CODE=true` e um `OTP_PEPPER` aleatório com pelo menos 32 caracteres. Pode gerar o segredo com:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+O adaptador actual só devolve o código de depuração em desenvolvimento. **Não existe ainda integração com um fornecedor SMS real**; fora de desenvolvimento o pedido de OTP responde com serviço indisponível até o fornecedor ser configurado. Não active o código de depuração em staging ou produção.
+
 
 - `pnpm typecheck` — verifica os tipos TypeScript.
 - `pnpm build` — compila as aplicações.
