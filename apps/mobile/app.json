@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Gás Express Angola",
+    "slug": "gas-express-angola",
+    "scheme": "gas-express",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": { "package": "ao.gasexpress.app" },
+    "ios": { "bundleIdentifier": "ao.gasexpress.app" }
+  }
+}

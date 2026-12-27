@@ -1,0 +1,223 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  SELLER
+  COURIER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING_SELLER
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum DeliveryStatus {
+  PENDING_ASSIGNMENT
+  ASSIGNED
+  PICKED_UP
+  IN_TRANSIT
+  DELIVERED
+  FAILED
+  RETURNED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+model User {
+  id        String   @id @default(cuid())
+  phone     String   @unique
+  password  String?
+  name      String?
+  active    Boolean  @default(true)
+  roles     UserRole[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sellerProfile  SellerProfile?
+  courierProfile CourierProfile?
+  orders         Order[] @relation("CustomerOrders")
+  auditLogs      AuditLog[]
+
+  @@index([phone])
+}
+
+model SellerProfile {
+  id           String  @id @default(cuid())
+  userId       String  @unique
+  user         User    @relation(fields: [userId], references: [id])
+  businessName String
+  approved     Boolean @default(false)
+  latitude     Decimal?
+  longitude    Decimal?
+  sellerProducts SellerProduct[]
+}
+
+model CourierProfile {
+  id        String  @id @default(cuid())
+  userId    String  @unique
+  user      User    @relation(fields: [userId], references: [id])
+  approved  Boolean @default(false)
+  available Boolean @default(false)
+  deliveries Delivery[]
+}
+
+model Product {
+  id          String @id @default(cuid())
+  name        String
+  capacityKg  Decimal
+  active      Boolean @default(true)
+  sellerProducts SellerProduct[]
+  orderItems  OrderItem[]
+}
+
+model SellerProduct {
+  id        String @id @default(cuid())
+  sellerId  String
+  seller    SellerProfile @relation(fields: [sellerId], references: [id])
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  price     Decimal
+  inventory Inventory?
+  orderItems OrderItem[]
+
+  @@unique([sellerId, productId])
+}
+
+model Inventory {
+  id         String @id @default(cuid())
+  sellerProductId String @unique
+  sellerProduct SellerProduct @relation(fields: [sellerProductId], references: [id])
+  physical   Int @default(0)
+  reserved   Int @default(0)
+  movements  InventoryMovement[]
+  reservations InventoryReservation[]
+}
+
+model InventoryMovement {
+  id          String @id @default(cuid())
+  inventoryId String
+  inventory   Inventory @relation(fields: [inventoryId], references: [id])
+  type        String
+  quantity    Int
+  reason      String?
+  createdAt   DateTime @default(now())
+}
+
+model InventoryReservation {
+  id          String @id @default(cuid())
+  inventoryId String
+  inventory   Inventory @relation(fields: [inventoryId], references: [id])
+  orderId     String
+  order       Order @relation(fields: [orderId], references: [id])
+  quantity    Int
+  expiresAt   DateTime
+  released    Boolean @default(false)
+
+  @@index([orderId, released])
+}
+
+model Order {
+  id          String @id @default(cuid())
+  customerId  String
+  customer    User @relation("CustomerOrders", fields: [customerId], references: [id])
+  status      OrderStatus @default(PENDING_SELLER)
+  source      String @default("CUSTOMER")
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items       OrderItem[]
+  reservations InventoryReservation[]
+  delivery    Delivery?
+  payment     Payment?
+  snapshot    OrderLocationSnapshot?
+  history     OrderStatusHistory[]
+
+  @@index([customerId, status])
+}
+
+model OrderItem {
+  id              String @id @default(cuid())
+  orderId         String
+  order           Order @relation(fields: [orderId], references: [id])
+  sellerProductId String
+  sellerProduct   SellerProduct @relation(fields: [sellerProductId], references: [id])
+  productId       String
+  product         Product @relation(fields: [productId], references: [id])
+  quantity        Int
+  unitPrice       Decimal
+  subtotal        Decimal
+}
+
+model OrderStatusHistory {
+  id        String @id @default(cuid())
+  orderId   String
+  order     Order @relation(fields: [orderId], references: [id])
+  fromStatus String?
+  toStatus   OrderStatus
+  changedBy String?
+  createdAt DateTime @default(now())
+}
+
+model Delivery {
+  id        String @id @default(cuid())
+  orderId   String @unique
+  order     Order @relation(fields: [orderId], references: [id])
+  courierId String?
+  courier   CourierProfile? @relation(fields: [courierId], references: [id])
+  status    DeliveryStatus @default(PENDING_ASSIGNMENT)
+  proofUrl  String?
+  updatedAt DateTime @updatedAt
+}
+
+model OrderLocationSnapshot {
+  id        String @id @default(cuid())
+  orderId   String @unique
+  order     Order @relation(fields: [orderId], references: [id])
+  address   String
+  latitude  Decimal
+  longitude Decimal
+  createdAt DateTime @default(now())
+}
+
+model Payment {
+  id        String @id @default(cuid())
+  orderId   String @unique
+  order     Order @relation(fields: [orderId], references: [id])
+  status    PaymentStatus @default(PENDING)
+  method    String
+  amount    Decimal
+  idempotencyKey String @unique
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String @id @default(cuid())
+  userId    String?
+  user      User? @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+}
