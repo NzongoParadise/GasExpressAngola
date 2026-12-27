@@ -100,7 +100,9 @@ describe('AuthService', () => {
 
     await expect(
       service.requestOtp({ phone: '923456789', purpose: OtpPurpose.LOGIN }),
-    ).rejects.toBeInstanceOf(HttpException);
+    ).rejects.toMatchObject({
+      status: 429,
+    });
 
     expect(provider.send).not.toHaveBeenCalled();
     expect(tx.otpChallenge.create).not.toHaveBeenCalled();
