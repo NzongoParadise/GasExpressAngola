@@ -14,6 +14,11 @@ enum UserRole {
   ADMIN
 }
 
+enum OtpPurpose {
+  REGISTER
+  LOGIN
+}
+
 enum OrderStatus {
   PENDING_SELLER
   ACCEPTED
@@ -55,8 +60,36 @@ model User {
   courierProfile CourierProfile?
   orders         Order[] @relation("CustomerOrders")
   auditLogs      AuditLog[]
+  sessions       AuthSession[]
 
   @@index([phone])
+}
+
+model OtpChallenge {
+  id         String     @id @default(cuid())
+  phone      String
+  purpose    OtpPurpose
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int        @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([phone, purpose, createdAt])
+  @@index([expiresAt])
+}
+
+model AuthSession {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
 }
 
 model SellerProfile {
