@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 type ApiStatus = 'ready' | 'unavailable';
 
 async function getApiStatus(): Promise<ApiStatus> {
