@@ -1,4 +1,4 @@
-import { IsEnum, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { IsEnum, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { OtpPurpose } from '@prisma/client';
 
 export class VerifyOtpDto {
@@ -19,9 +19,4 @@ export class VerifyOtpDto {
   @MinLength(2)
   @MaxLength(80)
   name?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(80)
-  unusedNameGuard?: string;
 }
