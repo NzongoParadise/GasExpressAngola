@@ -5,7 +5,6 @@ import {
   getAdminSessionToken,
   getApiBaseUrl,
 } from '../lib/server-api';
-import './globals.css';
 
 export const dynamic = 'force-dynamic';
 
