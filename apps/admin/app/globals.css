@@ -62,3 +62,124 @@ h1 { margin: 0; font-size: 28px; letter-spacing: -.03em; }
   .capabilityList > div { grid-template-columns: 30px minmax(0, 1fr); }
   .capabilityState { grid-column: 2; justify-self: start; }
 }
+
+/* Administrator authentication */
+.loginPage {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 28px 18px 54px;
+  position: relative;
+}
+.loginCard, .accessDeniedCard {
+  width: min(100%, 450px);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 30px;
+  box-shadow: 0 18px 55px rgba(23, 34, 52, .07);
+}
+.loginBrand { display: flex; align-items: center; gap: 11px; margin-bottom: 35px; }
+.loginBrand strong { display: block; font-size: 15px; }
+.loginBrand small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
+.eyebrow { color: var(--orange); font-size: 10px; font-weight: 900; letter-spacing: .15em; margin: 0 0 9px; }
+.loginTitle { font-size: 27px; margin: 0; letter-spacing: -.035em; }
+.loginDescription { color: var(--muted); font-size: 12px; line-height: 19px; margin: 10px 0 22px; }
+.loginForm { display: flex; flex-direction: column; gap: 10px; }
+.loginForm label { color: #354256; font-size: 11px; font-weight: 800; }
+.loginForm input {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #dfe5ed;
+  border-radius: 11px;
+  padding: 0 13px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+  outline: none;
+}
+.loginForm input:focus { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(244, 123, 32, .12); }
+.primaryAction, .approveAction {
+  min-height: 43px;
+  border: 0;
+  border-radius: 10px;
+  background: #172234;
+  color: #fff;
+  padding: 11px 14px;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.primaryAction { margin-top: 8px; }
+.primaryAction:disabled, .approveAction:disabled, .secondaryAction:disabled { opacity: .5; cursor: not-allowed; }
+.textAction {
+  align-self: center;
+  border: 0;
+  background: transparent;
+  color: #bd5b17;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 8px;
+  cursor: pointer;
+}
+.formMessage, .formError, .inlineSuccess, .inlineError {
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-size: 11px;
+  line-height: 17px;
+  margin: 14px 0 0;
+}
+.formMessage, .inlineSuccess { color: #177b50; background: #eaf7f0; }
+.formError, .inlineError { color: #a13d2d; background: #fff0ed; }
+.loginFootnote { color: #919cac; font-size: 10px; line-height: 16px; margin: 24px 0 0; }
+.serviceHint { position: absolute; bottom: 16px; color: #8994a5; font-size: 10px; }
+.accessDeniedCard .secondaryAction { margin-top: 15px; }
+.headerActions { display: flex; align-items: center; gap: 10px; }
+.secondaryAction {
+  min-height: 35px;
+  border: 1px solid #e2e7ee;
+  background: #fff;
+  color: #586579;
+  border-radius: 9px;
+  padding: 8px 11px;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.sellerList { padding: 4px 20px; }
+.sellerRow {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 17px 0;
+  border-bottom: 1px solid #f0f2f6;
+}
+.sellerRow:last-child { border-bottom: 0; }
+.sellerAvatar {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #fff1e7;
+  color: #d65f10;
+  font-weight: 900;
+}
+.sellerDetails { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sellerDetails strong { font-size: 12px; }
+.sellerDetails span { color: #657187; font-size: 11px; }
+.sellerDetails small { color: #929dad; font-size: 10px; }
+.sellerActions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.approveAction { min-height: 35px; padding: 8px 11px; background: var(--orange); font-size: 10px; white-space: nowrap; }
+.emptyState { padding: 35px 22px; text-align: center; }
+.emptyState strong { color: #273447; font-size: 13px; }
+.emptyState p { color: #8994a5; font-size: 11px; margin: 7px 0 0; }
+.systemFooter { color: #929dad; font-size: 10px; text-align: right; margin-top: 14px; }
+@media (max-width: 700px) {
+  .loginCard, .accessDeniedCard { padding: 23px 19px; }
+  .headerActions { flex-direction: column; align-items: flex-end; }
+  .sellerRow { grid-template-columns: 40px minmax(0, 1fr); }
+  .sellerActions { grid-column: 2; align-items: flex-start; }
+  .systemFooter { text-align: left; }
+}
