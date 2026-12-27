@@ -43,6 +43,10 @@ describe('AdminCatalogService', () => {
         create: jest.fn().mockResolvedValue({ id: 'audit-1' }),
       },
     };
+    prisma.$transaction = jest.fn(
+      (callback: (client: unknown) => Promise<unknown>) =>
+        callback({ product: prisma.product, auditLog: prisma.auditLog }),
+    );
 
     service = new AdminCatalogService(prisma as unknown as PrismaService);
   });
