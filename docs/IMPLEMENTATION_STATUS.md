@@ -1,0 +1,50 @@
+# Estado da implementação
+
+**Actualizado:** 27/12/2026  
+**Branch de trabalho:** `audit/production-readiness`  
+**Branch de referência:** `feature/bootstrap`
+
+## Melhorias aplicadas nesta branch
+
+- [x] Corrigida a política `allowBuilds` do pnpm para permitir apenas os scripts necessários de compilação do Prisma e dependências nativas; telemetria Scarf bloqueada.
+- [x] Actualizado pnpm para a versão 11.13.1.
+- [x] CORS da API restrito a origens configuradas; produção falha no arranque sem allowlist.
+- [x] Swagger condicionado a ambiente não produtivo e `ENABLE_SWAGGER=true`.
+- [x] ValidationPipe rejeita propriedades não permitidas e transforma DTOs.
+- [x] Criado PrismaService com ligação/desligamento pelo ciclo de vida NestJS.
+- [x] Criados `/health` (liveness) e `/health/ready` (PostgreSQL).
+- [x] Criada e versionada migração inicial Prisma gerada a partir do schema.
+- [x] API de marketplace passou a consultar vendedores aprovados, produtos e disponibilidade de stock no PostgreSQL, sem arrays fictícios em memória.
+- [x] Contratos de catálogo usam valores monetários como strings decimais, não `number`.
+- [x] Criada calculadora financeira com Prisma.Decimal; tarifas e percentagens são inputs explícitos, sem defaults comerciais inventados.
+- [x] Criados testes unitários para transporte mínimo, comissão, retenção e validação de entradas.
+- [x] Endpoints de encomenda deixaram de devolver confirmações/valores fictícios; respondem 501 até autenticação, ownership, stock transaccional e persistência serem implementados.
+- [x] CI passou a gerar Prisma Client, validar schema, aplicar migrações num PostgreSQL/PostGIS efémero, executar testes, typecheck e build.
+
+## Validação observada
+
+- [x] Instalação com `pnpm install --frozen-lockfile` concluída após a correcção da política de scripts.
+- [x] Prisma Client gerado em CI.
+- [x] `prisma validate` passou.
+- [x] Migração inicial aplicada com sucesso num PostgreSQL/PostGIS descartável.
+- [x] Typecheck e build passaram numa revisão da branch com Prisma ligado à API.
+- [ ] Execução da CI com a nova suite Jest e as últimas alterações financeiras ainda pendente de resultado.
+
+A validação CI usa uma base de dados descartável criada pelo GitHub Actions. Nenhuma base de dados de produção foi ligada ou modificada.
+
+## Bloqueios de produção ainda abertos
+
+1. Autenticação real por telefone/OTP, sessão/refresh, revogação e recuperação.
+2. Guards, RBAC e verificação de ownership em todos os recursos privados.
+3. Gestão administrativa real de utilizadores, vendedores, estafetas, catálogo e aprovações.
+4. CRUD autenticado de produtos e stock; movimentos e auditoria de inventário.
+5. Reserva/libertação de stock concorrente e idempotente.
+6. Criação de encomenda transaccional, snapshot financeiro/endereço e histórico de estados.
+7. Fornecedor de SMS/OTP, gateway de pagamentos, verificação de webhooks, reconciliação e reembolsos.
+8. Atribuição de estafetas, tracking, ETA, prova de entrega e notificações.
+9. Interfaces completas de cliente/vendedor/estafeta/admin, com chamadas reais à API.
+10. Testes de integração e E2E, rate limits, logs estruturados, observabilidade, backups/restauro e deploy staging.
+
+## Regra de segurança
+
+Não activar pagamento real, checkout, stock operacional ou deploy de produção até estarem concluídos autenticação, autorização, migrações, operações transaccionais, integrações verificadas e testes ponta a ponta. Não substituir os valores comerciais em falta por números de demonstração.
