@@ -1,6 +1,6 @@
 import { AdminLoginForm } from './admin-login-form';
 import { AdminLogoutButton } from './admin-session-actions';
-import { AdminSellers, PendingSeller } from './admin-sellers';
+import { AdminSellers, type PendingSeller } from './admin-sellers';
 import {
   getAdminSessionToken,
   getApiBaseUrl,
