@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { AdminLoginForm } from './admin-login-form';
 import { AdminLogoutButton } from './admin-session-actions';
 import { AdminSellers, type PendingSeller } from './admin-sellers';
@@ -151,7 +152,7 @@ export default async function Dashboard() {
           <div className="navDisabled"><span>Vendedores</span><small>Activo</small></div>
           <div className="navDisabled"><span>Encomendas</span><small>Bloqueado</small></div>
           <div className="navDisabled"><span>Estafetas</span><small>Em preparação</small></div>
-          <div className="navDisabled"><span>Catálogo</span><small>Em preparação</small></div>
+          <Link className="navDisabled" href="/catalog">Catálogo</Link>
           <div className="navDisabled"><span>Pagamentos</span><small>Não integrado</small></div>
           <div className="navDisabled"><span>Auditoria</span><small>API disponível</small></div>
         </nav>
