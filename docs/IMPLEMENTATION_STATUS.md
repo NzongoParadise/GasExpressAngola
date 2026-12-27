@@ -25,6 +25,9 @@
 - [x] Código OTP de depuração disponível apenas em `NODE_ENV=development` com `OTP_DEV_RETURN_CODE=true`; pepper obrigatório fora dos testes.
 - [x] App mobile do cliente consulta vendedores/produtos reais, com pesquisa, refrescamento e estados de loading/erro/vazio.
 - [x] Painel administrativo deixou de mostrar métricas/encomendas fictícias e consulta o readiness real da API.
+- [x] Painel administrativo com login OTP apenas para contas ADMIN, cookie HttpOnly/SameSite=Strict e proxy server-side para a API.
+- [x] Interface administrativa para listar candidaturas pendentes e aprovar vendedores, sem expor o token ao navegador.
+- [x] Mobile com registo/login OTP, restauração de sessão no SecureStore e logout; formulário de candidatura e área inicial de gestão de stock do vendedor.
 - [x] Candidatura de vendedor autenticada, com perfil pendente e papel `SELLER` sem aprovação automática.
 - [x] Guard de vendedor aprovado; gestão de catálogo próprio, actualização de preço e ajuste de stock com bloqueio de linha, transacção, movimento e auditoria.
 - [x] Endpoints administrativos para listar candidaturas pendentes e aprovar vendedores, protegidos por sessão e papel `ADMIN`.
@@ -43,7 +46,7 @@
 - [x] Typecheck e build passaram numa revisão da branch com Prisma ligado à API.
 - [x] Suite Jest da API executada com sucesso, incluindo os testes da calculadora financeira.
 - [x] Typecheck e build passaram na revisão após a integração inicial do marketplace mobile.
-- [ ] CI da versão com migração de OTP/sessões, testes de autenticação e painel actualizado continua em validação.
+- [ ] CI da revisão com painel administrativo autenticado, novas rotas BFF e testes de aprovação ainda em validação; as falhas intermédias de importação foram corrigidas e aguardam a execução mais recente.
 
 A validação CI usa uma base de dados descartável criada pelo GitHub Actions. Nenhuma base de dados de produção foi ligada ou modificada.
 
@@ -57,7 +60,7 @@ A validação CI usa uma base de dados descartável criada pelo GitHub Actions. 
 6. Criação de encomenda transaccional, snapshot financeiro/endereço e histórico de estados.
 7. Fornecedor de SMS/OTP, gateway de pagamentos, verificação de webhooks, reconciliação e reembolsos.
 8. Atribuição de estafetas, tracking, ETA, prova de entrega e notificações.
-9. Interfaces completas de vendedor/estafeta/admin, bem como checkout, mapa, detalhe completo, tracking e perfil do cliente.
+9. Completar interfaces de vendedor/estafeta/admin; login, candidatura e stock básico do vendedor e aprovação administrativa já existem, mas faltam gestão de catálogo/preços completa, rejeição/suspensão, checkout, mapa, tracking e histórico do cliente.
 10. Testes de integração e E2E, rate limits, logs estruturados, observabilidade, backups/restauro e deploy staging.
 
 ## Regra de segurança
