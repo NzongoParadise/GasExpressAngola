@@ -312,18 +312,18 @@ export class AuthService {
 
   private getOtpPepper(): string {
     const pepper = process.env.OTP_PEPPER;
+    const validPepper =
+      !!pepper && pepper.length >= 32 && !pepper.startsWith('REPLACE_');
 
-    if (process.env.NODE_ENV === 'production') {
-      if (!pepper || pepper.length < 32 || pepper.startsWith('REPLACE_')) {
-        throw new ServiceUnavailableException(
-          'OTP_PEPPER deve ser configurado com um segredo aleatório de pelo menos 32 caracteres.',
-        );
-      }
+    if (validPepper) return pepper;
 
-      return pepper;
+    if (process.env.NODE_ENV === 'test') {
+      return 'gas-express-test-only-otp-pepper';
     }
 
-    return pepper ?? 'gas-express-local-only-otp-pepper';
+    throw new ServiceUnavailableException(
+      'Configure OTP_PEPPER com um segredo aleatório de pelo menos 32 caracteres.',
+    );
   }
 
   private getSessionDays(): number {
