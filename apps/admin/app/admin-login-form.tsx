@@ -80,7 +80,6 @@ export function AdminLoginForm({ initialMessage }: { initialMessage?: string }) 
 
   return (
     <section className="loginCard">
-      <section className="loginCard">
         <div className="loginBrand">
           <span className="brandMark">G</span>
           <div>
