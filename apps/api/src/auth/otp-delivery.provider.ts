@@ -20,7 +20,7 @@ export class DevelopmentOtpDeliveryProvider extends OtpDeliveryProvider {
     code: string,
     _purpose: OtpPurpose,
   ): Promise<{ debugCode?: string }> {
-    if (process.env.NODE_ENV === 'production') {
+    if (process.env.NODE_ENV !== 'development') {
       throw new ServiceUnavailableException(
         'O fornecedor de SMS/OTP não está configurado para produção.',
       );
