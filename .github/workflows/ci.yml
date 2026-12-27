@@ -17,5 +17,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Preview initial Prisma migration
+        run: |
+          export DATABASE_URL="postgresql://gas:gas@localhost:5432/gas_express"
+          pnpm --filter @gas/api exec prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script | tee "$RUNNER_TEMP/initial-migration.sql"
       - run: pnpm typecheck
       - run: pnpm build
