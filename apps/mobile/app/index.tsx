@@ -711,6 +711,13 @@ export default function Home() {
     });
   }, [sellers, search]);
 
+  const availableCatalogProducts = useMemo(
+    () => sellerCatalog.filter(
+      (product) => !sellerProducts.some((item) => item.productId === product.id),
+    ),
+    [sellerCatalog, sellerProducts],
+  );
+
   const refresh = () => {
     setRefreshing(true);
     setRefreshKey((current) => current + 1);
@@ -864,12 +871,12 @@ export default function Home() {
                             <Text style={styles.formHint}>
                               Seleccione um artigo do catálogo global e defina o preço praticado pelo seu estabelecimento.
                             </Text>
-                            {sellerCatalog.length === 0 ? (
+                            {availableCatalogProducts.length === 0 ? (
                               <Text style={styles.formHint}>
                                 O catálogo global ainda não tem produtos activos. Contacte a administração para os cadastrar.
                               </Text>
                             ) : (
-                              sellerCatalog.map((product) => (
+                              availableCatalogProducts.map((product) => (
                                 <Pressable
                                   key={product.id}
                                   onPress={() => setSelectedCatalogProductId(product.id)}
@@ -900,10 +907,10 @@ export default function Home() {
                             />
                             <Pressable
                               onPress={addSellerProduct}
-                              disabled={authBusy || sellerCatalog.length === 0}
+                              disabled={authBusy || availableCatalogProducts.length === 0}
                               style={[
                                 styles.primaryButton,
-                                (authBusy || sellerCatalog.length === 0) && styles.buttonDisabled,
+                                (authBusy || availableCatalogProducts.length === 0) && styles.buttonDisabled,
                               ]}
                             >
                               <Text style={styles.primaryButtonText}>
