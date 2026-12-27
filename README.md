@@ -71,7 +71,23 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 ```
 
 O adaptador actual só devolve o código de depuração em desenvolvimento. **Não existe ainda integração com um fornecedor SMS real**; fora de desenvolvimento o pedido de OTP responde com serviço indisponível até o fornecedor ser configurado. Não active o código de depuração em staging ou produção.
+## Painel administrativo
 
+O painel Next.js usa OTP de login e aceita apenas utilizadores com o papel `ADMIN`. O token da API nunca é entregue ao JavaScript do navegador: o Next.js guarda-o num cookie `HttpOnly`, `SameSite=Strict` e `Secure` em produção. As rotas internas fazem proxy autenticado para a API.
+
+Configure `API_INTERNAL_URL` com o endereço privado da API, por exemplo `http://localhost:4000` em desenvolvimento ou a URL privada do serviço no ambiente de deploy. O painel apresenta candidaturas reais em `GET /admin/sellers/pending` e permite aprová-las através da API protegida.
+
+Não existe auto-registo administrativo. Para provisionar o primeiro administrador, a conta do telefone indicado tem de existir e estar verificada por OTP. Um operador com acesso controlado à base de dados executa uma única vez:
+
+```powershell
+$env:ADMIN_BOOTSTRAP_CONFIRM = "I_UNDERSTAND_THIS_CREATES_THE_FIRST_ADMIN"
+pnpm --filter @gas/api db:bootstrap-admin +244923456789
+Remove-Item Env:ADMIN_BOOTSTRAP_CONFIRM
+```
+
+O comando recusa executar se já existir um administrador. Não exponha a credencial da base de dados nem este comando numa rota pública. A integração de SMS real ainda tem de ser configurada antes de o login OTP funcionar em produção.
+
+## Comandos úteis
 
 - `pnpm typecheck` — verifica os tipos TypeScript.
 - `pnpm build` — compila as aplicações.
@@ -81,7 +97,7 @@ O adaptador actual só devolve o código de depuração em desenvolvimento. **N�
 
 ## Estado e segurança
 
-O repositório continua em desenvolvimento. O ecrã inicial mobile já consulta vendedores/produtos reais pela API. O checkout, autenticação, histórico de encomendas, pagamentos e operações logísticas ainda não estão disponíveis. As integrações externas não usam credenciais reais.
+O repositório continua em desenvolvimento. O mobile já consulta o marketplace real, suporta login/registo OTP e permite candidatura/gestão básica de stock de vendedor aprovado. O painel já autentica administradores e permite aprovar vendedores. O checkout, histórico de encomendas, pagamentos e operações logísticas ainda não estão disponíveis; o fornecedor SMS real também não está integrado.
 
 Não activar pagamentos, encomendas reais ou operações logísticas em produção até concluir autenticação, autorização, stock transaccional, integrações verificadas e testes ponta a ponta.
 
