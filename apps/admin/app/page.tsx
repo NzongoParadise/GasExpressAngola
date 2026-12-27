@@ -1,38 +1,144 @@
+import { AdminLoginForm } from './admin-login-form';
+import { AdminLogoutButton } from './admin-session-actions';
+import { AdminSellers, PendingSeller } from './admin-sellers';
+import {
+  getAdminSessionToken,
+  getApiBaseUrl,
+} from '../lib/server-api';
+import './globals.css';
+
 export const dynamic = 'force-dynamic';
 
-type ApiStatus = 'ready' | 'unavailable';
+type ApiUser = {
+  id: string;
+  phone: string;
+  name: string | null;
+  roles: string[];
+};
 
-async function getApiStatus(): Promise<ApiStatus> {
-  const apiUrl = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
-
+async function getApiReady(): Promise<boolean> {
   try {
-    const response = await fetch(`${apiUrl.replace(/\/$/, '')}/health/ready`, {
+    const response = await fetch(getApiBaseUrl() + '/health/ready', {
       cache: 'no-store',
       signal: AbortSignal.timeout(2500),
       headers: { Accept: 'application/json' },
     });
-
-    if (!response.ok) return 'unavailable';
+    if (!response.ok) return false;
     const payload: unknown = await response.json();
-    if (typeof payload !== 'object' || payload === null) return 'unavailable';
-
-    return (payload as { status?: string }).status === 'ready' ? 'ready' : 'unavailable';
+    return (
+      typeof payload === 'object' &&
+      payload !== null &&
+      (payload as { status?: string }).status === 'ready'
+    );
   } catch {
-    return 'unavailable';
+    return false;
   }
 }
 
-const modules = [
-  'Encomendas',
-  'Vendedores',
-  'Estafetas',
-  'Produtos',
-  'Pagamentos',
-  'Relatórios',
-];
+async function getCurrentUser(token: string): Promise<ApiUser | null> {
+  try {
+    const response = await fetch(getApiBaseUrl() + '/auth/me', {
+      headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(4000),
+    });
+
+    if (!response.ok) return null;
+    const payload: unknown = await response.json();
+    if (typeof payload !== 'object' || payload === null) return null;
+
+    const user = (payload as { user?: unknown }).user;
+    if (typeof user !== 'object' || user === null) return null;
+
+    const candidate = user as Record<string, unknown>;
+    if (
+      typeof candidate.id !== 'string' ||
+      typeof candidate.phone !== 'string' ||
+      !Array.isArray(candidate.roles)
+    ) {
+      return null;
+    }
+
+    return candidate as unknown as ApiUser;
+  } catch {
+    return null;
+  }
+}
+
+async function getPendingSellers(token: string): Promise<{
+  sellers: PendingSeller[];
+  error?: string;
+}> {
+  try {
+    const response = await fetch(getApiBaseUrl() + '/admin/sellers/pending', {
+      headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    });
+
+    const payload: unknown = await response.json().catch(() => []);
+    if (!response.ok) {
+      const message =
+        typeof payload === 'object' && payload !== null
+          ? (payload as { message?: unknown }).message
+          : undefined;
+      return {
+        sellers: [],
+        error: typeof message === 'string' ? message : 'Não foi possível carregar as candidaturas.',
+      };
+    }
+
+    return { sellers: Array.isArray(payload) ? (payload as PendingSeller[]) : [] };
+  } catch {
+    return {
+      sellers: [],
+      error: 'A API não está disponível para consultar as candidaturas.',
+    };
+  }
+}
 
 export default async function Dashboard() {
-  const apiStatus = await getApiStatus();
+  const [apiReady, token] = await Promise.all([
+    getApiReady(),
+    getAdminSessionToken(),
+  ]);
+
+  if (!token) {
+    return (
+      <main className="loginPage">
+        <AdminLoginForm />
+        <p className="serviceHint">
+          API e base de dados: {apiReady ? 'Disponíveis' : 'Indisponíveis'}
+        </p>
+      </main>
+    );
+  }
+
+  const user = await getCurrentUser(token);
+  if (!user) {
+    return (
+      <main className="loginPage">
+        <AdminLoginForm initialMessage="A sessão expirou ou foi revogada. Entre novamente." />
+      </main>
+    );
+  }
+
+  if (!user.roles.includes('ADMIN')) {
+    return (
+      <main className="loginPage">
+        <section className="accessDeniedCard">
+          <p className="eyebrow">ACESSO RESTRITO</p>
+          <h1 className="loginTitle">Sem permissões administrativas</h1>
+          <p className="loginDescription">
+            A conta {user.phone} está autenticada, mas não tem o papel ADMIN. A administração não pode ser activada pelo registo público.
+          </p>
+          <AdminLogoutButton />
+        </section>
+      </main>
+    );
+  }
+
+  const { sellers, error } = await getPendingSellers(token);
 
   return (
     <main className="shell">
@@ -41,80 +147,26 @@ export default async function Dashboard() {
           <span className="brandMark">G</span>
           <strong>Gás Express</strong>
         </div>
-
         <nav aria-label="Navegação administrativa">
-          <div className="navActive" aria-current="page">Dashboard</div>
-          {modules.map((item) => (
-            <div className="navDisabled" key={item} aria-disabled="true">
-              <span>{item}</span>
-              <small>Em preparação</small>
-            </div>
-          ))}
+          <div className="navActive" aria-current="page">Visão geral</div>
+          <div className="navDisabled"><span>Vendedores</span><small>Activo</small></div>
+          <div className="navDisabled"><span>Encomendas</span><small>Bloqueado</small></div>
+          <div className="navDisabled"><span>Estafetas</span><small>Em preparação</small></div>
+          <div className="navDisabled"><span>Catálogo</span><small>Em preparação</small></div>
+          <div className="navDisabled"><span>Pagamentos</span><small>Não integrado</small></div>
+          <div className="navDisabled"><span>Auditoria</span><small>API disponível</small></div>
         </nav>
-
         <div className="sidebarFooter">
           <span className="sidebarFooterDot" />
-          <span>Autenticação administrativa pendente</span>
+          <span>Sessão administrativa validada</span>
         </div>
       </aside>
 
       <section className="content">
-        <header className="pageHeader">
-          <div>
-            <p>ÁREA DE ADMINISTRAÇÃO</p>
-            <h1>Visão geral</h1>
-            <span className="headerDescription">Estado técnico dos serviços do Gás Express Angola.</span>
-          </div>
-          <span className="previewPill">Pré-visualização</span>
-        </header>
-
-        <section className="notice" role="status">
-          <strong>Painel em desenvolvimento</strong>
-          <p>
-            Esta versão ainda não está ligada aos dados operacionais nem dispõe de autenticação
-            administrativa. Não apresenta métricas ou encomendas fictícias como se fossem reais.
-          </p>
-        </section>
-
-        <section className="statusGrid" aria-label="Estado dos serviços">
-          <article className="statusCard">
-            <span className="statusLabel">API e base de dados</span>
-            <strong className={apiStatus === 'ready' ? 'statusValue success' : 'statusValue warning'}>
-              {apiStatus === 'ready' ? 'Disponíveis' : 'Indisponíveis'}
-            </strong>
-            <small>{apiStatus === 'ready' ? 'Verificação /health/ready' : 'Sem ligação ao serviço de prontidão'}</small>
-          </article>
-          <article className="statusCard">
-            <span className="statusLabel">Autenticação</span>
-            <strong className="statusValue neutral">Em implementação</strong>
-            <small>Sem sessão administrativa</small>
-          </article>
-          <article className="statusCard">
-            <span className="statusLabel">Encomendas</span>
-            <strong className="statusValue neutral">Desactivadas</strong>
-            <small>Aguardam autenticação e stock transaccional</small>
-          </article>
-          <article className="statusCard">
-            <span className="statusLabel">Pagamentos</span>
-            <strong className="statusValue neutral">Não integrados</strong>
-            <small>Sem transacções reais activas</small>
-          </article>
-        </section>
-
-        <section className="tableCard">
-          <div className="tableHeader">
-            <div>
-              <h2>Próximas capacidades</h2>
-              <p>Módulos que serão activados após a implementação dos serviços seguros.</p>
-            </div>
-          </div>
-          <div className="capabilityList">
-            <div><span className="capabilityNumber">01</span><div><strong>Gestão de vendedores</strong><p>Registo, validação documental, aprovação e suspensão.</p></div><span className="capabilityState">Pendente</span></div>
-            <div><span className="capabilityNumber">02</span><div><strong>Catálogo e inventário</strong><p>Produtos, preços, movimentos e disponibilidade real.</p></div><span className="capabilityState">Pendente</span></div>
-            <div><span className="capabilityNumber">03</span><div><strong>Operações e entregas</strong><p>Atribuição de estafetas, estados, prova de entrega e incidentes.</p></div><span className="capabilityState">Pendente</span></div>
-            <div><span className="capabilityNumber">04</span><div><strong>Pagamentos e reconciliação</strong><p>Confirmação por fornecedor, webhooks, reembolsos e liquidações.</p></div><span className="capabilityState">Pendente</span></div>
-          </div>
-        </section>
+        <AdminSellers initialSellers={sellers} initialError={error} />
+        <div className="systemFooter">
+          API e base de dados: {apiReady ? 'Disponíveis' : 'Indisponíveis'} · Conta: {user.name || user.phone}
+        </div>
       </section>
     </main>
   );
