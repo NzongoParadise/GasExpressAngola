@@ -28,10 +28,29 @@ describe('SellerService', () => {
           longitude: null,
         }),
       },
+      product: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'product-global-1' }),
+      },
       sellerProduct: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'seller-product-1',
           inventory: { id: 'inventory-1' },
+        }),
+        create: jest.fn().mockResolvedValue({
+          id: 'seller-product-1',
+          price: { toString: () => '12500' },
+          product: {
+            id: 'product-global-1',
+            name: 'Botija de gás',
+            capacityKg: { toString: () => '13' },
+          },
+          inventory: { physical: 0, reserved: 0 },
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'seller-product-1',
+          price: { toString: () => '13000' },
+          product: { name: 'Botija de gás' },
         }),
       },
       inventory: {
@@ -84,6 +103,67 @@ describe('SellerService', () => {
       businessName: 'Gás do Bairro',
       approved: false,
       status: 'PENDING_APPROVAL',
+    });
+  });
+
+  it('associates an active catalog product and writes audit in one transaction', async () => {
+    const result = await service.addProduct('user-1', {
+      productId: 'product-global-1',
+      price: '12500',
+    });
+
+    expect(tx.product.findFirst).toHaveBeenCalledWith({
+      where: { id: 'product-global-1', active: true },
+      select: { id: true },
+    });
+    expect(tx.sellerProduct.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          sellerId: 'seller-1',
+          productId: 'product-global-1',
+          price: expect.any(Object),
+          inventory: { create: { physical: 0, reserved: 0 } },
+        }),
+      }),
+    );
+    expect(tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'SELLER_PRODUCT_ADDED',
+          entity: 'SellerProduct',
+          entityId: 'seller-product-1',
+        }),
+      }),
+    );
+    expect(result).toMatchObject({
+      id: 'seller-product-1',
+      name: 'Botija de gás',
+      price: '12500',
+      stock: { physical: 0, reserved: 0, available: 0 },
+    });
+  });
+
+  it('updates seller price and audits within the same transaction', async () => {
+    const result = await service.updatePrice('user-1', 'seller-product-1', {
+      price: '13000',
+    });
+
+    expect(tx.sellerProduct.updateMany).toHaveBeenCalledWith({
+      where: { id: 'seller-product-1', sellerId: 'seller-1' },
+      data: { price: expect.any(Object) },
+    });
+    expect(tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: 'SELLER_PRODUCT_PRICE_UPDATED',
+          entityId: 'seller-product-1',
+        }),
+      }),
+    );
+    expect(result).toEqual({
+      id: 'seller-product-1',
+      name: 'Botija de gás',
+      price: '13000',
     });
   });
 
