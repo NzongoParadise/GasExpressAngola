@@ -26,6 +26,9 @@ export async function POST(request: NextRequest) {
     });
 
     const payload = await response.json().catch(() => ({}));
+    if (process.env.NODE_ENV === 'production' && typeof payload === 'object' && payload !== null) {
+      delete (payload as Record<string, unknown>).developmentCode;
+    }
     return NextResponse.json(payload, { status: response.status });
   } catch {
     return NextResponse.json(
