@@ -3,7 +3,7 @@ import {
   ADMIN_SESSION_COOKIE,
   getAdminSessionToken,
   getApiBaseUrl,
-} from '../../../../../lib/server-api';
+} from '../../../../lib/server-api';
 
 export const dynamic = 'force-dynamic';
 
