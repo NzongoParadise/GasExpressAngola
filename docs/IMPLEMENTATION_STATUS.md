@@ -27,6 +27,10 @@
 - [x] Painel administrativo deixou de mostrar métricas/encomendas fictícias e consulta o readiness real da API.
 - [x] Painel administrativo com login OTP apenas para contas ADMIN, cookie HttpOnly/SameSite=Strict e proxy server-side para a API.
 - [x] Interface administrativa para listar candidaturas pendentes e aprovar vendedores, sem expor o token ao navegador.
+- [x] Administração de catálogo global: listar, criar, activar/desactivar produtos e validar duplicados/capacidades; operações e auditoria na mesma transacção serializável.
+- [x] Catálogo público de produtos activos com pesquisa e paginação.
+- [x] Vendedor aprovado pode associar produtos do catálogo, definir/actualizar preço próprio e gerir stock; criação/preço/stock com auditoria transaccional.
+- [x] Mobile do vendedor permite seleccionar produtos não associados, definir preço, actualizar preço e registar movimentos de stock.
 - [x] Mobile com registo/login OTP, restauração de sessão no SecureStore e logout; formulário de candidatura e área inicial de gestão de stock do vendedor.
 - [x] Candidatura de vendedor autenticada, com perfil pendente e papel `SELLER` sem aprovação automática.
 - [x] Guard de vendedor aprovado; gestão de catálogo próprio, actualização de preço e ajuste de stock com bloqueio de linha, transacção, movimento e auditoria.
@@ -46,7 +50,7 @@
 - [x] Typecheck e build passaram numa revisão da branch com Prisma ligado à API.
 - [x] Suite Jest da API executada com sucesso, incluindo os testes da calculadora financeira.
 - [x] Typecheck e build passaram na revisão após a integração inicial do marketplace mobile.
-- [ ] CI da revisão com painel administrativo autenticado, novas rotas BFF e testes de aprovação ainda em validação; as falhas intermédias de importação foram corrigidas e aguardam a execução mais recente.
+- [ ] CI da revisão com painel administrativo, catálogo global e novas jornadas mobile está a validar os últimos commits; os commits intermédios que falharam por caminhos de importação foram corrigidos. Não declarar esta revisão completa até a execução mais recente terminar em sucesso.
 
 A validação CI usa uma base de dados descartável criada pelo GitHub Actions. Nenhuma base de dados de produção foi ligada ou modificada.
 
@@ -54,8 +58,8 @@ A validação CI usa uma base de dados descartável criada pelo GitHub Actions. 
 
 1. Integração com fornecedor SMS angolano, recuperação de conta, política de refresh/gestão de dispositivos e testes E2E de autenticação.
 2. Aplicar guards, RBAC e verificação de ownership a todos os recursos privados; os guards base já existem, mas ainda não há módulos privados operacionais.
-3. Gestão administrativa completa de utilizadores, estafetas, catálogo global, rejeição/suspensão, relatórios e interface visual de aprovações; a API inicial de aprovação de vendedores já existe.
-4. CRUD administrativo do catálogo global, relatórios de inventário e fluxos de stock adicionais (devoluções, perdas e contagem física); listagem, preço e ajuste básico por vendedor já existem.
+3. Gestão administrativa completa de utilizadores, estafetas, rejeição/suspensão de vendedores, relatórios e interface de operação além do catálogo global e aprovação inicial já implementados.
+4. Relatórios de inventário e fluxos de stock adicionais (devoluções, perdas e contagem física); listagem, preço e ajuste básico por vendedor já existem.
 5. Reserva/libertação de stock concorrente e idempotente.
 6. Criação de encomenda transaccional, snapshot financeiro/endereço e histórico de estados.
 7. Fornecedor de SMS/OTP, gateway de pagamentos, verificação de webhooks, reconciliação e reembolsos.
