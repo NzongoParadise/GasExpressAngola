@@ -79,7 +79,7 @@ export function AdminLoginForm({ initialMessage }: { initialMessage?: string }) 
   }
 
   return (
-    <main className="loginShell">
+    <section className="loginCard">
       <section className="loginCard">
         <div className="loginBrand">
           <span className="brandMark">G</span>
@@ -159,7 +159,6 @@ export function AdminLoginForm({ initialMessage }: { initialMessage?: string }) 
         <p className="loginFootnote">
           Não existe registo público de administradores. A conta tem de ser provisionada e autorizada pela equipa técnica.
         </p>
-      </section>
-    </main>
+    </section>
   );
 }
