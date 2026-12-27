@@ -858,6 +858,60 @@ export default function Home() {
                           <Text style={styles.sectionSubtitle}>
                             {sellerProducts.length} produto(s) associado(s)
                           </Text>
+
+                          <View style={styles.managedProduct}>
+                            <Text style={styles.sectionTitle}>Adicionar produto</Text>
+                            <Text style={styles.formHint}>
+                              Seleccione um artigo do catálogo global e defina o preço praticado pelo seu estabelecimento.
+                            </Text>
+                            {sellerCatalog.length === 0 ? (
+                              <Text style={styles.formHint}>
+                                O catálogo global ainda não tem produtos activos. Contacte a administração para os cadastrar.
+                              </Text>
+                            ) : (
+                              sellerCatalog.map((product) => (
+                                <Pressable
+                                  key={product.id}
+                                  onPress={() => setSelectedCatalogProductId(product.id)}
+                                  style={[
+                                    styles.catalogChoice,
+                                    selectedCatalogProductId === product.id && styles.catalogChoiceSelected,
+                                  ]}
+                                  accessibilityRole="radio"
+                                  accessibilityState={{ selected: selectedCatalogProductId === product.id }}
+                                >
+                                  <View style={styles.productCopy}>
+                                    <Text style={styles.productName}>{product.name}</Text>
+                                    <Text style={styles.productStock}>{product.capacityKg} kg</Text>
+                                  </View>
+                                  <Text style={styles.catalogChoiceMark}>
+                                    {selectedCatalogProductId === product.id ? 'Seleccionado' : 'Seleccionar'}
+                                  </Text>
+                                </Pressable>
+                              ))
+                            )}
+                            <TextInput
+                              value={newSellerPrice}
+                              onChangeText={setNewSellerPrice}
+                              keyboardType="decimal-pad"
+                              placeholder="Preço de venda em Kz (ex.: 12500)"
+                              placeholderTextColor="#8994a5"
+                              style={styles.formInput}
+                            />
+                            <Pressable
+                              onPress={addSellerProduct}
+                              disabled={authBusy || sellerCatalog.length === 0}
+                              style={[
+                                styles.primaryButton,
+                                (authBusy || sellerCatalog.length === 0) && styles.buttonDisabled,
+                              ]}
+                            >
+                              <Text style={styles.primaryButtonText}>
+                                {authBusy ? 'A guardar…' : 'Associar produto ao estabelecimento'}
+                              </Text>
+                            </Pressable>
+                          </View>
+
                           {sellerProducts.map((item) => (
                             <View key={item.id} style={styles.managedProduct}>
                               <View style={styles.managedProductHeader}>
@@ -874,6 +928,23 @@ export default function Home() {
                                 </View>
                                 <Text style={styles.productPrice}>{formatKz(item.price)}</Text>
                               </View>
+                              <TextInput
+                                value={priceDrafts[item.id] || ''}
+                                onChangeText={(value) =>
+                                  setPriceDrafts((current) => ({ ...current, [item.id]: value }))
+                                }
+                                keyboardType="decimal-pad"
+                                placeholder="Novo preço de venda em Kz"
+                                placeholderTextColor="#8994a5"
+                                style={styles.formInput}
+                              />
+                              <Pressable
+                                onPress={() => updateSellerPrice(item)}
+                                disabled={authBusy}
+                                style={[styles.secondaryButton, authBusy && styles.buttonDisabled]}
+                              >
+                                <Text style={styles.secondaryButtonText}>Actualizar preço</Text>
+                              </Pressable>
                               <TextInput
                                 value={stockDrafts[item.id] || ''}
                                 onChangeText={(value) =>
@@ -1180,4 +1251,7 @@ const styles = StyleSheet.create({
   inlineLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14 },
   managedProduct: { paddingTop: 13, marginTop: 12, borderTopWidth: 1, borderTopColor: '#edf0f5' },
   managedProductHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  catalogChoice: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: '#e8edf3', borderRadius: 11, paddingHorizontal: 12, paddingVertical: 9, marginTop: 8 },
+  catalogChoiceSelected: { borderColor: '#f47b20', backgroundColor: '#fff8f2' },
+  catalogChoiceMark: { color: '#d66518', fontSize: 10, fontWeight: '800' },
 });
