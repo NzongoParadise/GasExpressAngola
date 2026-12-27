@@ -174,68 +174,77 @@ export class SellerService {
     const seller = await this.getApprovedSeller(userId);
     const price = this.parsePositivePrice(input.price);
 
-    const product = await this.prisma.product.findFirst({
-      where: { id: input.productId, active: true },
-      select: { id: true },
-    });
-
-    if (!product) {
-      throw new NotFoundException('Produto não existe ou está inactivo no catálogo.');
-    }
-
     try {
-      const item = await this.prisma.sellerProduct.create({
-        data: {
-          sellerId: seller.id,
-          productId: product.id,
-          price,
-          inventory: {
-            create: {
-              physical: 0,
-              reserved: 0,
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const product = await tx.product.findFirst({
+            where: { id: input.productId, active: true },
+            select: { id: true },
+          });
+
+          if (!product) {
+            throw new NotFoundException('Produto não existe ou está inactivo no catálogo.');
+          }
+
+          const item = await tx.sellerProduct.create({
+            data: {
+              sellerId: seller.id,
+              productId: product.id,
+              price,
+              inventory: {
+                create: {
+                  physical: 0,
+                  reserved: 0,
+                },
+              },
             },
-          },
-        },
-        select: {
-          id: true,
-          price: true,
-          product: {
-            select: { id: true, name: true, capacityKg: true },
-          },
-          inventory: {
-            select: { physical: true, reserved: true },
-          },
-        },
-      });
+            select: {
+              id: true,
+              price: true,
+              product: {
+                select: {
+                  id: true,
+                  name: true,
+                  capacityKg: true,
+                },
+              },
+              inventory: {
+                select: { physical: true, reserved: true },
+              },
+            },
+          });
 
-      await this.prisma.auditLog.create({
-        data: {
-          userId,
-          action: 'SELLER_PRODUCT_ADDED',
-          entity: 'SellerProduct',
-          entityId: item.id,
-          metadata: { productId: item.product.id },
-        },
-      });
+          await tx.auditLog.create({
+            data: {
+              userId,
+              action: 'SELLER_PRODUCT_ADDED',
+              entity: 'SellerProduct',
+              entityId: item.id,
+              metadata: { productId: item.product.id },
+            },
+          });
 
-      return {
-        id: item.id,
-        productId: item.product.id,
-        name: item.product.name,
-        capacityKg: item.product.capacityKg.toString(),
-        price: item.price.toString(),
-        stock: {
-          physical: item.inventory?.physical ?? 0,
-          reserved: item.inventory?.reserved ?? 0,
-          available: 0,
+          return {
+            id: item.id,
+            productId: item.product.id,
+            name: item.product.name,
+            capacityKg: item.product.capacityKg.toString(),
+            price: item.price.toString(),
+            stock: {
+              physical: item.inventory?.physical ?? 0,
+              reserved: item.inventory?.reserved ?? 0,
+              available: 0,
+            },
+          };
         },
-      };
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
     } catch (error) {
       if (
         typeof error === 'object' &&
         error !== null &&
         'code' in error &&
-        error.code === 'P2002'
+        (error.code === 'P2002' || error.code === 'P2034')
       ) {
         throw new ConflictException('Este produto já está associado ao seu estabelecimento.');
       }
@@ -247,30 +256,47 @@ export class SellerService {
     const seller = await this.getApprovedSeller(userId);
     const price = this.parsePositivePrice(input.price);
 
-    const result = await this.prisma.sellerProduct.updateMany({
-      where: { id: sellerProductId, sellerId: seller.id },
-      data: { price },
-    });
+    return this.prisma.$transaction(
+      async (tx) => {
+        const result = await tx.sellerProduct.updateMany({
+          where: { id: sellerProductId, sellerId: seller.id },
+          data: { price },
+        });
 
-    if (result.count !== 1) {
-      throw new NotFoundException('Produto não encontrado neste estabelecimento.');
-    }
+        if (result.count !== 1) {
+          throw new NotFoundException('Produto não encontrado neste estabelecimento.');
+        }
 
-    const item = await this.prisma.sellerProduct.findUniqueOrThrow({
-      where: { id: sellerProductId },
-      select: { id: true, price: true, product: { select: { name: true } } },
-    });
+        const item = await tx.sellerProduct.findUnique({
+          where: { id: sellerProductId },
+          select: {
+            id: true,
+            price: true,
+            product: { select: { name: true } },
+          },
+        });
 
-    await this.prisma.auditLog.create({
-      data: {
-        userId,
-        action: 'SELLER_PRODUCT_PRICE_UPDATED',
-        entity: 'SellerProduct',
-        entityId: item.id,
+        if (!item) {
+          throw new NotFoundException('Produto não encontrado neste estabelecimento.');
+        }
+
+        await tx.auditLog.create({
+          data: {
+            userId,
+            action: 'SELLER_PRODUCT_PRICE_UPDATED',
+            entity: 'SellerProduct',
+            entityId: item.id,
+          },
+        });
+
+        return {
+          id: item.id,
+          name: item.product.name,
+          price: item.price.toString(),
+        };
       },
-    });
-
-    return { id: item.id, name: item.product.name, price: item.price.toString() };
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   async adjustStock(userId: string, sellerProductId: string, input: AdjustStockDto) {
