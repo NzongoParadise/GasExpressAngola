@@ -19,7 +19,6 @@ type Product = {
   name: string;
   capacityKg: string;
   price: string;
-  availableQuantity: number;
   available: boolean;
   stockLabel: string;
 };
@@ -86,7 +85,6 @@ function isProduct(value: unknown): value is Product {
     typeof item.name === 'string' &&
     typeof item.capacityKg === 'string' &&
     typeof item.price === 'string' &&
-    typeof item.availableQuantity === 'number' &&
     typeof item.available === 'boolean' &&
     typeof item.stockLabel === 'string'
   );
@@ -121,7 +119,7 @@ function ProductLine({ product }: { product: Product }) {
           {product.name} · {product.capacityKg} kg
         </Text>
         <Text style={styles.productStock}>
-          {product.available ? `${product.stockLabel} · ${product.availableQuantity} un.` : 'Sem stock disponível'}
+          {product.available ? product.stockLabel : 'Sem stock disponível'}
         </Text>
       </View>
       <Text style={styles.productPrice}>{formatKz(product.price)}</Text>

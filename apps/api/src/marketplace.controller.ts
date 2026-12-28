@@ -138,7 +138,6 @@ export class MarketplaceController {
           name: item.product.name,
           capacityKg: item.product.capacityKg.toString(),
           price: item.price.toString(),
-          availableQuantity: quantity,
           available: quantity > 0,
           stockLabel: quantity > 0 ? 'Disponível' : 'Sem stock',
         };
@@ -198,7 +197,6 @@ export class MarketplaceController {
           name: item.product.name,
           capacityKg: item.product.capacityKg.toString(),
           price: item.price.toString(),
-          availableQuantity: quantity,
           available: quantity > 0,
           stockLabel: quantity > 0 ? 'Disponível' : 'Sem stock',
         };

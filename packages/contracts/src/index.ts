@@ -31,7 +31,6 @@ export interface Product {
   capacityKg: string;
   /** Decimal string in AOA/Kz; never use binary floating point for money. */
   price: string;
-  availableQuantity: number;
   available: boolean;
   stockLabel: string;
 }

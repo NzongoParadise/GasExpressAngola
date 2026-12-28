@@ -1,36 +1,34 @@
 # Auditoria de prontidão para produção
 
-**Data:** 27/12/2026  
+**Data:** 28/12/2026
 **Branch de referência:** `feature/bootstrap`  
-**Commit auditado:** `b48346603bbb800050ade5c219ca7696b21e1e95`  
+**Commit auditado:** `84871df999504a9789607f898e774a3322ec5bdd`
 **Branch de trabalho:** `audit/production-readiness`
 
 ## Conclusão executiva
 
-O repositório é um bootstrap de monorepositório, não uma aplicação operacional pronta para produção. A estrutura tecnológica está iniciada (NestJS, Next.js, Expo, PostgreSQL/PostGIS, Prisma, pnpm e Turbo), mas os fluxos centrais ainda são exemplos estáticos ou contratos preliminares. O build/typecheck ainda não foi validado com sucesso pela CI de referência.
+O repositório evoluiu do bootstrap para uma base parcial funcional: autenticação OTP com sessões, autorização por papéis, onboarding/aprovação inicial de vendedores, catálogo ligado à base de dados e gestão básica de produto/preço/stock. Continua NÃO APTO para produção porque encomendas, pagamentos e logística operacionais, E2E, observabilidade, recuperação e staging não estão concluídos. A CI do commit `5ae3a56` passou, segundo o registo em `docs/IMPLEMENTATION_STATUS.md`; o commit auditado `84871df` ainda precisa de validação CI própria.
 
 **Estado:** NÃO APTO para produção, pagamentos reais, encomendas reais ou operação logística.
 
 ## Achados críticos (P0 — antes de qualquer piloto real)
 
-1. **Autenticação e autorização ausentes.** Não existem módulos de autenticação, sessão/token, guards, políticas RBAC ou validação de ownership. Os controllers `/orders` e `/sellers` estão expostos sem protecção.
-2. **Encomendas não persistem.** `POST /orders` ignora quase todo o body, cria um UUID em memória e devolve subtotal, transporte, taxa e total fixos. `GET /orders/:id` devolve sempre um estado demonstrativo sem consultar a base de dados.
-3. **Marketplace demonstrativo.** `GET /sellers` usa uma lista constante em memória e `/sellers/featured` inventa produtos/preços/stock. Não consulta Prisma nem calcula distância real.
-4. **Pagamento sem integração ou reconciliação.** O schema tem uma entidade Payment preliminar, mas não há adapter de fornecedor, assinatura/verificação de webhook, estado transaccional, reconciliação, reembolso ou prevenção de confirmação indevida.
-5. **Stock sem operações seguras.** Existem tabelas de inventário/reserva, mas não há serviço transaccional para reservar/libertar stock, expirar reservas ou impedir overselling em concorrência.
-6. **CI bloqueada na instalação.** O primeiro workflow falha com `ERR_PNPM_IGNORED_BUILDS` para `@prisma/client` e `prisma`; o `allowBuilds` continha texto em vez de booleanos. O mesmo log avisa que `pnpm@11.13.0` está quebrado/depreciado. Correcções iniciais foram aplicadas apenas nesta branch; aguarda-se nova execução.
+1. **Checkout e encomendas indisponíveis por segurança.** Os endpoints `/orders` retornam explicitamente 501 até existirem persistência, reserva transaccional e ownership. Não implementar checkout usando valores de demonstração.
+2. **Integração SMS pendente.** O adapter existente é apenas desenvolvimento e recusa envio em produção; é necessária decisão/contrato com fornecedor antes de activar autenticação de utilizadores finais.
+3. **Stock concorrente ainda sem reserva operacional.** Ajustes de stock do vendedor usam transacção/bloqueio, mas ainda não existe reserva/libertação de encomendas com idempotência e teste PostgreSQL de concorrência.
+4. **Cálculo de checkout incompleto.** A calculadora financeira existe, mas faltam valores aprovados de rota/taxas e snapshot financeiro na encomenda. Não inventar configurações.
+5. **Validação CI da ponta actual.** A documentação regista CI verde no commit `5ae3a56`, não no commit `84871df`; é preciso verificar a execução correspondente ao HEAD.
 
 ## Achados altos (P1 — antes de beta pública)
 
-- **Aplicação mobile:** apenas `apps/mobile/app/index.tsx` está implementado. A troca Cliente/Vendedor/Entregador/Admin muda somente o destaque visual; não há autenticação, ecrãs separados, navegação real, API, carrinho, checkout, pedidos, tracking ou perfil. A lista de vendedores é fixa.
-- **Painel administrativo:** há uma única página. Indicadores e encomendas são dados fixos; links `href="#"` não navegam; não há sessão, permissões, listagens ou operações CRUD.
-- **Persistência/migrações:** o schema Prisma existe, mas não foram encontradas migrações versionadas nem seed. Também não existe PrismaService ou módulo de acesso à base de dados registado na API.
-- **Validação:** `POST /orders` aceita `Record<string, unknown>` sem DTO, regras de domínio ou validação de quantidades, preço, morada e método de entrega.
-- **CORS e documentação:** a API aceita qualquer origem quando `CORS_ORIGIN` não está definida (`origin: true`) e publica Swagger sempre em `/docs`. Definir allowlist explícita e controlar exposição em produção.
-- **Modelo de negócio incompleto:** encomendas não guardam subtotal, taxa de entrega, taxa da plataforma, total, moeda nem snapshot das regras comerciais. As regras financeiras documentadas ainda não estão ligadas ao fluxo de encomendas.
-- **Logística:** a entrega tem estado e estafeta, mas não tem histórico de posições/ETA, prova de entrega estruturada nem fluxo operacional de atribuição e conclusão.
-- **Segurança operacional:** o Docker Compose usa credenciais previsíveis de desenvolvimento (`gas/gas`), publica portas sem healthchecks e não define autenticação/isolamento de Redis. Não reutilizar esta configuração em produção.
-- **Testes:** não foram encontrados testes unitários, integração ou E2E. O workflow actual executa install, typecheck e build, mas não executa lint ou test.
+- **Aplicação mobile:** cliente consulta catálogo real; login OTP, candidatura e stock básico do vendedor existem. Faltam checkout, pedidos, tracking, jornada completa de vendedor/estafeta e estados offline.
+- **Painel administrativo:** há sessão OTP de ADMIN, proxy server-side, aprovação inicial e gestão do catálogo global; faltam gestão de clientes/estafetas, suspensão/rejeição, encomendas e operações financeiras.
+- **Persistência/migrações:** PrismaService e duas migrações versionadas existem; ainda faltam entidades/snapshots financeiros e testes integrados abrangentes de encomendas.
+- **Privacidade do stock:** `featured` e detalhe público devolviam `availableQuantity` exacto. Nesta revisão, o campo foi removido das respostas públicas, contratos partilhados e UI. Falta a configuração de visibilidade EXACT/RANGE caso seja aprovada e necessária.
+- **CORS e documentação:** allowlist explícita e Swagger não produtivo condicionado já estão implementados.
+- **Logística:** estados base existem no schema, mas faltam atribuição, histórico de posições/ETA, prova e transições auditadas.
+- **Segurança operacional:** Docker Compose é apenas local; credenciais são previsíveis, Redis não tem isolamento/credencial local e faltam healthchecks de serviços/observabilidade. Não usar em produção.
+- **Testes:** existem testes unitários de auth, seller/admin e finanças; ainda não existem testes E2E nem teste real de concorrência de inventário/encomenda.
 
 ## Achados de experiência e interface
 
@@ -41,6 +39,28 @@ O repositório é um bootstrap de monorepositório, não uma aplicação operaci
 - Manter português de Angola, Kz, contactos `+244`, moradas locais e feedback claro. Preços, ratings, distância e disponibilidade não podem ser fabricados.
 
 ## Plano incremental de implementação
+
+### Prioridades com dependências e aceitação
+
+#### P0 — segurança e bloqueios antes de piloto
+
+1. Integrar o fornecedor SMS aprovado e testar entrega/erros sem expor OTP. Depende de decisão comercial e credenciais sandbox; risco: autenticação indisponível. Aceitação: adapter real testado, sem OTP em produção em respostas/logs.
+2. Rever cada endpoint privado por papel e ownership; expandir testes de acesso negativo. Depende da definição dos recursos privados; risco: IDOR em módulos novos. Aceitação: matriz de acesso coberta por testes.
+3. Implementar encomendas com idempotência, snapshot de preço/endereço, estado e reservas atómicas de stock. Depende da confirmação das regras de transporte/taxas; risco: overselling e totais incorretos. Aceitação: testes PostgreSQL concorrentes e ownership.
+4. Manter contagem de stock interna protegida. A projecção pública desta branch já omite quantidades exactas; aceitação: testes de contrato para cada resposta pública e endpoints autorizados separados.
+
+#### P1 — beta funcional
+
+1. Completar onboarding/gestão de vendedores e estafetas, incluindo rejeição/suspensão; depende de regras operacionais. Aceitação: transições autorizadas e auditadas.
+2. Ligar journeys mobile/admin às operações reais de encomenda, entrega e catálogo. Depende dos endpoints P0. Aceitação: testes de integração, loading/erro/offline e nenhuma acção simulada.
+3. Implementar atribuição, recolha, entrega e prova, com tracking mínimo. Depende da área piloto, mapas/rotas e conformidade GPL. Aceitação: transições e ownership testados.
+4. Cobrir com PostgreSQL E2E as operações críticas, incluindo concorrência e idempotência.
+
+#### P2 — prontidão operacional
+
+1. Observabilidade, logs estruturados, alertas e retenção minimizada; depende da escolha de fornecedor.
+2. Backups e restauro verificados, ambiente de staging e rollback documentado.
+3. Aprovar decisões comerciais e legais antes de activar checkout/logística.
 
 ### Fase 0 — estabilizar a base
 - Corrigir a instalação determinística e garantir CI verde.
@@ -81,4 +101,4 @@ O ficheiro `docs/DECISIONS.md` já identifica decisões ainda abertas: venda/tro
 
 ## Limites desta auditoria
 
-A revisão foi feita a partir da árvore e do conteúdo versionado. Não foi possível executar comandos locais no repositório a partir desta auditoria. A única execução de testes observada foi o GitHub Actions, que falhou durante `pnpm install` antes de chegar ao typecheck/build. A nova execução após as correcções de instalação deve ser consultada antes de marcar a base como validada.
+A árvore local estava sincronizada com `origin/audit/production-readiness` no commit `84871df`. Foram inspeccionados os documentos obrigatórios, os controllers registados, o schema Prisma, a configuração CI e código representativo de auth, seller, admin e marketplace. A validação local foi tentada, mas o sandbox bloqueou o launcher pnpm ao renomear ficheiros na store global fora do workspace; não foi possível executar os testes/build nesta sessão. Não foi ligada nem alterada qualquer base de dados.

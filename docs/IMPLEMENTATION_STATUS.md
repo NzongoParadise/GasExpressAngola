@@ -1,8 +1,46 @@
 # Estado da implementação
 
-**Actualizado:** 27/12/2026  
+**Actualizado:** 28/12/2026
 **Branch de trabalho:** `audit/production-readiness`  
 **Branch de referência:** `feature/bootstrap`
+
+## Auditoria incremental da branch
+
+O commit de referência desta revisão é `84871df` (`audit/production-readiness`), sincronizado com `origin/audit/production-readiness`. A branch `feature/bootstrap` continua preservada no commit `b483466`.
+
+- A API tem 40 ficheiros TypeScript em `src`, incluindo autenticação OTP/sessões, guards RBAC, onboarding e catálogo de vendedores, administração de catálogo, saúde/readiness e calculadora financeira.
+- O mobile consulta catálogo real e inclui login OTP, candidatura e stock básico; o painel inclui sessão administrativa, aprovação inicial de vendedores e catálogo global.
+- `POST /orders` e `GET /orders/:id` continuam deliberadamente indisponíveis (501); não há checkout fictício nem persistência incompleta de encomendas.
+- Os endpoints públicos de vendedores devolviam quantidade exacta de stock apesar de não existir configuração de visibilidade. Esta revisão removeu o campo `availableQuantity` da API pública, dos contratos partilhados e da apresentação mobile; os endpoints autenticados do vendedor continuam a mostrar os valores do próprio inventário.
+- O teste novo de projecção pública cobre `featured` e detalhe de vendedor. A validação local ainda está pendente: o launcher pnpm foi bloqueado pelo sandbox ao aceder à sua store fora do workspace.
+
+## Backlog priorizado
+
+### P0 — bloqueios de segurança antes de piloto
+
+| Tarefa | Dependências | Risco | Critério de aceitação |
+|---|---|---|---|
+| Integrar e validar fornecedor SMS/OTP escolhido | Decisão/contrato com fornecedor, credenciais de teste | OTP não chega ao utilizador; não activar fallback que revele códigos | Testes de adapter, callbacks tratados com segurança e nenhum código em respostas/logs de produção |
+| Rever todos os endpoints privados por RBAC, ownership e abuso | Inventário de endpoints/módulos | IDOR ou operações indevidas em módulos futuros | Testes negativos por papel e utilizador em cada recurso privado; rate limit partilhado entre instâncias antes de exposição pública |
+| Implementar criação e leitura de encomenda transaccional | Definição de regras de transporte/taxas e DTOs; reserva de stock | Overselling, cálculo incompleto, acesso a encomenda alheia | Persistência, snapshot de preço/morada, idempotência, reservas atómicas, ownership e testes de concorrência PostgreSQL |
+| Confirmar que quantidades internas de stock não saem em endpoints públicos | Configuração futura de visibilidade | Exposição comercial do stock | Respostas públicas omitem contagens exactas; testes de contrato/API passam |
+
+### P1 — funcionalidades necessárias para beta
+
+| Tarefa | Dependências | Risco | Critério de aceitação |
+|---|---|---|---|
+| Completar gestão de vendedor e estafeta, incluindo rejeição/suspensão | Estados comerciais aprovados e APIs administrativas | Contas aprovadas indevidamente ou difíceis de revogar | Transições auditadas, RBAC administrativo e testes de acesso |
+| Completar jornada do cliente e vendedor no mobile e operações admin | APIs reais, estado de encomendas e contratos | UI apresentar acções que API ainda não suporta | Fluxos ligados à API, com loading/erro/vazio/offline e testes de integração |
+| Implementar atribuição, recolha, entrega, prova e localização | Área piloto, fornecedor de mapas/rotas e requisitos GPL | ETA/transporte não fiáveis ou recolha excessiva de localização | Estados autorizados, prova persistida, histórico mínimo e testes de ownership |
+| Adicionar testes de integração PostgreSQL e E2E dos fluxos críticos | API transaccional e ambiente de teste isolado | Mocks não detectarem anomalias de concorrência | CI testa autorização, concorrência, idempotência e migrações em base descartável |
+
+### P2 — preparação operacional
+
+| Tarefa | Dependências | Risco | Critério de aceitação |
+|---|---|---|---|
+| Observabilidade, alertas, logs estruturados e política de retenção | Escolha de fornecedor e classificação de dados | Exposição de dados pessoais ou incidentes sem diagnóstico | Redacção de segredos/PII, health checks e alertas validados |
+| Backups, recuperação e staging | Infraestrutura aprovada, responsável operacional | Perda de dados ou deploy sem rollback | Restauro testado, rollback documentado e staging validado |
+| Definir áreas, tarifas, política de cancelamento e liquidação | Aprovação comercial/legal | Valores inventados ou operações GPL não conformes | Decisões registadas antes de activar checkout/logística |
 
 ## Melhorias aplicadas nesta branch
 
