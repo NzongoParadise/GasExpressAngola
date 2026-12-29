@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   RefreshControl,
@@ -76,6 +77,7 @@ type GlobalCatalogProduct = {
 // Android Emulator uses 10.0.2.2 to reach the host machine.
 // On a physical phone, replace this with the computer's LAN IP address.
 const AUTH_TOKEN_KEY = "gas-express-access-token";
+const OTP_RESEND_COOLDOWN_MS = 60_000;
 
 const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") ||
@@ -137,6 +139,21 @@ function formatKz(value: string): string {
   const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   const fraction = fractionPart ? `,${fractionPart.replace(/0+$/, "")}` : "";
   return `${grouped}${fraction === "," ? "" : fraction} Kz`;
+}
+
+function formatCountdown(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+    .toString()
+    .padStart(2, "0");
+  const remainingSeconds = (seconds % 60).toString().padStart(2, "0");
+  return `${minutes}:${remainingSeconds}`;
+}
+
+function maskAngolanPhone(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  const localNumber = digits.startsWith("244") ? digits.slice(3) : digits;
+  if (localNumber.length !== 9) return value;
+  return `+244 ${localNumber[0]}XX XXX XXX`;
 }
 
 function ProductLine({ product }: { product: Product }) {
@@ -232,6 +249,11 @@ export default function Home() {
   const [authName, setAuthName] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpRequested, setOtpRequested] = useState(false);
+  const [developmentOtpCode, setDevelopmentOtpCode] = useState<string | null>(
+    null,
+  );
+  const [otpResendAt, setOtpResendAt] = useState<number | null>(null);
+  const [otpResendCountdownSeconds, setOtpResendCountdownSeconds] = useState(0);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authMessage, setAuthMessage] = useState<string | null>(null);
   const [sellerApplicationName, setSellerApplicationName] = useState("");
@@ -249,6 +271,23 @@ export default function Home() {
   const [sellerError, setSellerError] = useState<string | null>(null);
   const [stockDrafts, setStockDrafts] = useState<Record<string, string>>({});
   const [stockReasons, setStockReasons] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!otpRequested || otpResendAt === null) {
+      setOtpResendCountdownSeconds(0);
+      return;
+    }
+
+    const updateCountdown = () => {
+      setOtpResendCountdownSeconds(
+        Math.max(0, Math.ceil((otpResendAt - Date.now()) / 1000)),
+      );
+    };
+
+    updateCountdown();
+    const timer = setInterval(updateCountdown, 1000);
+    return () => clearInterval(timer);
+  }, [otpRequested, otpResendAt]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -471,12 +510,25 @@ export default function Home() {
       }
 
       setOtpRequested(true);
-      setAuthMessage(
-        payload?.developmentCode
-          ? "Código de desenvolvimento: " + payload.developmentCode
-          : payload?.message ||
-              "Código solicitado. Verifique as suas mensagens.",
-      );
+      if (authMode === "REGISTER") {
+        const returnedCode =
+          __DEV__ &&
+          typeof payload?.developmentCode === "string" &&
+          /^\d{6}$/.test(payload.developmentCode)
+            ? payload.developmentCode
+            : null;
+        setDevelopmentOtpCode(returnedCode);
+        setOtpCode(returnedCode ?? "");
+        setOtpResendAt(Date.now() + OTP_RESEND_COOLDOWN_MS);
+        setAuthMessage(null);
+      } else {
+        setAuthMessage(
+          payload?.developmentCode
+            ? "Código de desenvolvimento: " + payload.developmentCode
+            : payload?.message ||
+                "Código solicitado. Verifique as suas mensagens.",
+        );
+      }
     } catch (cause) {
       setAuthError(
         cause instanceof Error
@@ -535,6 +587,8 @@ export default function Home() {
       setAuthUser(payload.user as SessionUser);
       setOtpRequested(false);
       setOtpCode("");
+      setDevelopmentOtpCode(null);
+      setOtpResendAt(null);
       setAuthMessage(null);
       setAuthPhone(payload.user.phone || authPhone);
     } catch (cause) {
@@ -567,6 +621,9 @@ export default function Home() {
       setSellerProducts([]);
       setAuthMode("LOGIN");
       setOtpRequested(false);
+      setOtpCode("");
+      setDevelopmentOtpCode(null);
+      setOtpResendAt(null);
       setAuthMessage(null);
       setAuthError(null);
       setAuthBusy(false);
@@ -828,572 +885,871 @@ export default function Home() {
     setRefreshKey((current) => current + 1);
   };
 
+  const isRegistrationScreen =
+    activeTab === "profile" &&
+    !authRestoring &&
+    !authToken &&
+    !authUser &&
+    authMode === "REGISTER";
+  const canRequestRegistrationCode =
+    !authBusy && authName.trim().length >= 2 && authPhone.trim().length >= 9;
+  const canVerifyRegistrationCode = !authBusy && /^\d{6}$/.test(otpCode);
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.page}>
-        <ScrollView
-          contentContainerStyle={styles.container}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={refresh} />
-          }
+    <SafeAreaView
+      style={[
+        styles.safeArea,
+        isRegistrationScreen && styles.registrationSafeArea,
+      ]}
+    >
+      <KeyboardAvoidingView
+        style={styles.keyboardAvoidingView}
+        behavior={
+          isRegistrationScreen
+            ? Platform.OS === "ios"
+              ? "padding"
+              : "height"
+            : undefined
+        }
+      >
+        <View
+          style={[styles.page, isRegistrationScreen && styles.registrationPage]}
         >
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.brand}>GÁS EXPRESS</Text>
-              <Text style={styles.location}>Marketplace de gás · Angola</Text>
-            </View>
-            <View style={styles.headerMark}>
-              <Text style={styles.headerMarkText}>G</Text>
-            </View>
-          </View>
-
-          {activeTab === "home" ? (
-            <>
-              <View style={styles.hero}>
-                <Text style={styles.heroEyebrow}>GÁS DE COZINHA</Text>
-                <Text style={styles.heroTitle}>
-                  Encontre vendedores disponíveis.
-                </Text>
-                <Text style={styles.heroDescription}>
-                  Consulte produtos e preços publicados pelos vendedores
-                  aprovados.
-                </Text>
-              </View>
-
-              <View style={styles.searchBox}>
-                <Text style={styles.searchIcon}>⌕</Text>
-                <TextInput
-                  value={search}
-                  onChangeText={setSearch}
-                  placeholder="Pesquisar vendedor ou produto"
-                  placeholderTextColor="#8994a5"
-                  style={styles.searchInput}
-                  accessibilityLabel="Pesquisar vendedor ou produto"
-                  returnKeyType="search"
-                />
-                {search.length > 0 ? (
+          {isRegistrationScreen ? (
+            <View style={styles.registrationHeader}>
+              <View style={styles.registrationHeaderStart}>
+                {otpRequested ? (
                   <Pressable
-                    onPress={() => setSearch("")}
-                    accessibilityLabel="Limpar pesquisa"
+                    onPress={() => {
+                      setOtpRequested(false);
+                      setOtpCode("");
+                      setDevelopmentOtpCode(null);
+                      setOtpResendAt(null);
+                      setAuthError(null);
+                      setAuthMessage(null);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Voltar à criação de conta"
                   >
-                    <Text style={styles.clearSearch}>Limpar</Text>
+                    <View style={styles.registrationBackButton}>
+                      <Text style={styles.registrationBackArrow}>←</Text>
+                    </View>
                   </Pressable>
                 ) : null}
-              </View>
-
-              <View style={styles.sectionHeader}>
-                <View>
-                  <Text style={styles.sectionTitle}>Vendedores aprovados</Text>
-                  <Text style={styles.sectionSubtitle}>
-                    {loading
-                      ? "A consultar marketplace…"
-                      : `${filteredSellers.length} resultado(s)`}
-                  </Text>
-                </View>
                 <Pressable
-                  onPress={refresh}
-                  style={styles.refreshButton}
+                  onPress={() => setActiveTab("home")}
                   accessibilityRole="button"
+                  accessibilityLabel="Voltar ao marketplace"
                 >
-                  <Text style={styles.refreshText}>Actualizar</Text>
+                  <Text style={styles.registrationBrand}>Gás Express</Text>
                 </Pressable>
               </View>
-
-              {loading ? (
-                <View style={styles.statePanel}>
-                  <ActivityIndicator size="large" color="#f47b20" />
-                  <Text style={styles.stateText}>
-                    A carregar vendedores e produtos…
+              <View style={styles.registrationHeaderMeta}>
+                <View
+                  style={styles.registrationMenuMark}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                >
+                  <View style={styles.registrationMenuLine} />
+                  <View style={styles.registrationMenuLine} />
+                  <View style={styles.registrationMenuLine} />
+                </View>
+                <Text style={styles.registrationAudience}>CLIENTE</Text>
+              </View>
+            </View>
+          ) : null}
+          <ScrollView
+            contentContainerStyle={[
+              styles.container,
+              isRegistrationScreen && styles.registrationContent,
+            ]}
+            keyboardShouldPersistTaps="handled"
+            refreshControl={
+              isRegistrationScreen ? undefined : (
+                <RefreshControl refreshing={refreshing} onRefresh={refresh} />
+              )
+            }
+          >
+            {!isRegistrationScreen ? (
+              <View style={styles.header}>
+                <View>
+                  <Text style={styles.brand}>GÁS EXPRESS</Text>
+                  <Text style={styles.location}>
+                    Marketplace de gás · Angola
                   </Text>
                 </View>
-              ) : error ? (
-                <View style={styles.errorPanel}>
-                  <Text style={styles.errorTitle}>
-                    Não foi possível carregar o marketplace
+                <View style={styles.headerMark}>
+                  <Text style={styles.headerMarkText}>G</Text>
+                </View>
+              </View>
+            ) : null}
+
+            {activeTab === "home" ? (
+              <>
+                <View style={styles.hero}>
+                  <Text style={styles.heroEyebrow}>GÁS DE COZINHA</Text>
+                  <Text style={styles.heroTitle}>
+                    Encontre vendedores disponíveis.
                   </Text>
-                  <Text style={styles.errorText}>{error}</Text>
-                  <Text style={styles.errorHint}>
-                    Confirme se a API está activa e se EXPO_PUBLIC_API_BASE_URL
-                    aponta para o endereço correcto.
+                  <Text style={styles.heroDescription}>
+                    Consulte produtos e preços publicados pelos vendedores
+                    aprovados.
                   </Text>
-                  <Pressable onPress={refresh} style={styles.retryButton}>
-                    <Text style={styles.retryButtonText}>Tentar novamente</Text>
+                </View>
+
+                <View style={styles.searchBox}>
+                  <Text style={styles.searchIcon}>⌕</Text>
+                  <TextInput
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Pesquisar vendedor ou produto"
+                    placeholderTextColor="#8994a5"
+                    style={styles.searchInput}
+                    accessibilityLabel="Pesquisar vendedor ou produto"
+                    returnKeyType="search"
+                  />
+                  {search.length > 0 ? (
+                    <Pressable
+                      onPress={() => setSearch("")}
+                      accessibilityLabel="Limpar pesquisa"
+                    >
+                      <Text style={styles.clearSearch}>Limpar</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                <View style={styles.sectionHeader}>
+                  <View>
+                    <Text style={styles.sectionTitle}>
+                      Vendedores aprovados
+                    </Text>
+                    <Text style={styles.sectionSubtitle}>
+                      {loading
+                        ? "A consultar marketplace…"
+                        : `${filteredSellers.length} resultado(s)`}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={refresh}
+                    style={styles.refreshButton}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.refreshText}>Actualizar</Text>
                   </Pressable>
                 </View>
-              ) : filteredSellers.length === 0 ? (
-                <View style={styles.statePanel}>
-                  <Text style={styles.emptyTitle}>
-                    {search
-                      ? "Nenhum resultado encontrado"
-                      : "Ainda não há vendedores disponíveis"}
-                  </Text>
-                  <Text style={styles.stateText}>
-                    {search
-                      ? "Experimente pesquisar por outro nome de vendedor ou produto."
-                      : "Os vendedores aprovados e os seus produtos aparecerão aqui quando forem registados."}
-                  </Text>
-                </View>
-              ) : (
-                filteredSellers.map((seller) => (
-                  <SellerCard key={seller.id} seller={seller} />
-                ))
-              )}
-            </>
-          ) : activeTab === "orders" ? (
-            <InformationPanel
-              title="Os seus pedidos"
-              description="O histórico e o acompanhamento de encomendas serão activados depois de concluirmos a autenticação e o registo transaccional dos pedidos."
-            />
-          ) : (
-            <View style={styles.profileContainer}>
-              {authRestoring ? (
-                <View style={styles.statePanel}>
-                  <ActivityIndicator size="large" color="#f47b20" />
-                  <Text style={styles.stateText}>
-                    A validar a sessão guardada…
-                  </Text>
-                </View>
-              ) : authUser && authToken ? (
-                <>
-                  <View style={styles.profileCard}>
-                    <Text style={styles.profileEyebrow}>A SUA CONTA</Text>
-                    <Text style={styles.profileName}>
-                      {authUser.name || "Utilizador Gás Express"}
+
+                {loading ? (
+                  <View style={styles.statePanel}>
+                    <ActivityIndicator size="large" color="#f47b20" />
+                    <Text style={styles.stateText}>
+                      A carregar vendedores e produtos…
                     </Text>
-                    <Text style={styles.profilePhone}>{authUser.phone}</Text>
-                    <View style={styles.roleChips}>
-                      {authUser.roles.map((role) => (
-                        <View key={role} style={styles.roleChip}>
-                          <Text style={styles.roleChipText}>{role}</Text>
-                        </View>
-                      ))}
-                    </View>
-                    <Pressable
-                      onPress={logout}
-                      disabled={authBusy}
-                      style={[
-                        styles.secondaryButton,
-                        authBusy && styles.buttonDisabled,
-                      ]}
-                    >
-                      <Text style={styles.secondaryButtonText}>
-                        {authBusy ? "A terminar sessão…" : "Terminar sessão"}
+                  </View>
+                ) : error ? (
+                  <View style={styles.errorPanel}>
+                    <Text style={styles.errorTitle}>
+                      Não foi possível carregar o marketplace
+                    </Text>
+                    <Text style={styles.errorText}>{error}</Text>
+                    <Text style={styles.errorHint}>
+                      Confirme se a API está activa e se
+                      EXPO_PUBLIC_API_BASE_URL aponta para o endereço correcto.
+                    </Text>
+                    <Pressable onPress={refresh} style={styles.retryButton}>
+                      <Text style={styles.retryButtonText}>
+                        Tentar novamente
                       </Text>
                     </Pressable>
                   </View>
+                ) : filteredSellers.length === 0 ? (
+                  <View style={styles.statePanel}>
+                    <Text style={styles.emptyTitle}>
+                      {search
+                        ? "Nenhum resultado encontrado"
+                        : "Ainda não há vendedores disponíveis"}
+                    </Text>
+                    <Text style={styles.stateText}>
+                      {search
+                        ? "Experimente pesquisar por outro nome de vendedor ou produto."
+                        : "Os vendedores aprovados e os seus produtos aparecerão aqui quando forem registados."}
+                    </Text>
+                  </View>
+                ) : (
+                  filteredSellers.map((seller) => (
+                    <SellerCard key={seller.id} seller={seller} />
+                  ))
+                )}
+              </>
+            ) : activeTab === "orders" ? (
+              <InformationPanel
+                title="Os seus pedidos"
+                description="O histórico e o acompanhamento de encomendas serão activados depois de concluirmos a autenticação e o registo transaccional dos pedidos."
+              />
+            ) : isRegistrationScreen ? (
+              <View style={styles.registrationBody}>
+                <Text style={styles.registrationEyebrow}>ACESSO</Text>
+                <Text
+                  style={styles.registrationTitle}
+                  accessibilityRole="header"
+                >
+                  {otpRequested ? "Confirma o número" : "Cria a tua conta"}
+                </Text>
+                <Text style={styles.registrationDescription}>
+                  {otpRequested
+                    ? `Introduz o código enviado para ${maskAngolanPhone(authPhone)}.`
+                    : "Recebe um código por SMS para confirmar o número."}
+                </Text>
 
-                  {authUser.roles.includes("SELLER") ? (
-                    <View style={styles.profileCard}>
-                      <Text style={styles.sectionTitle}>Área do vendedor</Text>
-                      {sellerLoading ? (
-                        <View style={styles.inlineLoading}>
-                          <ActivityIndicator color="#f47b20" />
-                          <Text style={styles.stateText}>
-                            A carregar o estabelecimento…
-                          </Text>
-                        </View>
-                      ) : sellerError ? (
-                        <Text style={styles.formError}>{sellerError}</Text>
-                      ) : sellerProfile?.approved ? (
-                        <>
-                          <Text style={styles.profileName}>
-                            {sellerProfile.businessName}
-                          </Text>
-                          <Text style={styles.approvedStatus}>
-                            Estabelecimento aprovado
-                          </Text>
-                          <Text style={styles.sectionSubtitle}>
-                            {sellerProducts.length} produto(s) associado(s)
-                          </Text>
+                {!otpRequested ? (
+                  <View style={styles.registrationHero}>
+                    <View style={styles.registrationHeroCopy}>
+                      <Text style={styles.registrationHeroEyebrow}>
+                        GÁS EXPRESS ANGOLA
+                      </Text>
+                      <Text style={styles.registrationHeroTitle}>
+                        O gás vai até ti.
+                      </Text>
+                      <Text style={styles.registrationHeroDescription}>
+                        Encomenda a postos da tua zona.
+                      </Text>
+                    </View>
+                    <View
+                      style={styles.registrationIllustration}
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                    >
+                      <View style={styles.registrationIllustrationRing} />
+                      <View style={styles.registrationBottle}>
+                        <View style={styles.registrationBottleNeck} />
+                        <View style={styles.registrationBottleGuard} />
+                        <View style={styles.registrationBottleBand} />
+                        <View style={styles.registrationBottleDrop} />
+                      </View>
+                    </View>
+                  </View>
+                ) : null}
 
-                          <View style={styles.managedProduct}>
-                            <Text style={styles.sectionTitle}>
-                              Adicionar produto
-                            </Text>
-                            <Text style={styles.formHint}>
-                              Seleccione um artigo do catálogo global e defina o
-                              preço praticado pelo seu estabelecimento.
-                            </Text>
-                            {availableCatalogProducts.length === 0 ? (
-                              <Text style={styles.formHint}>
-                                O catálogo global ainda não tem produtos
-                                activos. Contacte a administração para os
-                                cadastrar.
-                              </Text>
-                            ) : (
-                              availableCatalogProducts.map((product) => (
-                                <Pressable
-                                  key={product.id}
-                                  onPress={() =>
-                                    setSelectedCatalogProductId(product.id)
-                                  }
-                                  style={[
-                                    styles.catalogChoice,
-                                    selectedCatalogProductId === product.id &&
-                                      styles.catalogChoiceSelected,
-                                  ]}
-                                  accessibilityRole="radio"
-                                  accessibilityState={{
-                                    selected:
-                                      selectedCatalogProductId === product.id,
-                                  }}
-                                >
-                                  <View style={styles.productCopy}>
-                                    <Text style={styles.productName}>
-                                      {product.name}
-                                    </Text>
-                                    <Text style={styles.productStock}>
-                                      {product.capacityKg} kg
-                                    </Text>
-                                  </View>
-                                  <Text style={styles.catalogChoiceMark}>
-                                    {selectedCatalogProductId === product.id
-                                      ? "Seleccionado"
-                                      : "Seleccionar"}
-                                  </Text>
-                                </Pressable>
-                              ))
-                            )}
-                            <TextInput
-                              value={newSellerPrice}
-                              onChangeText={setNewSellerPrice}
-                              keyboardType="decimal-pad"
-                              placeholder="Preço de venda em Kz (ex.: 12500)"
-                              placeholderTextColor="#8994a5"
-                              style={styles.formInput}
-                            />
-                            <Pressable
-                              onPress={addSellerProduct}
-                              disabled={
-                                authBusy ||
-                                availableCatalogProducts.length === 0
-                              }
-                              style={[
-                                styles.primaryButton,
-                                (authBusy ||
-                                  availableCatalogProducts.length === 0) &&
-                                  styles.buttonDisabled,
-                              ]}
-                            >
-                              <Text style={styles.primaryButtonText}>
-                                {authBusy
-                                  ? "A guardar…"
-                                  : "Associar produto ao estabelecimento"}
-                              </Text>
-                            </Pressable>
-                          </View>
-
-                          {sellerProducts.map((item) => (
-                            <View key={item.id} style={styles.managedProduct}>
-                              <View style={styles.managedProductHeader}>
-                                <View style={styles.productCopy}>
-                                  <Text style={styles.productName}>
-                                    {item.name} · {item.capacityKg} kg
-                                  </Text>
-                                  <Text style={styles.productStock}>
-                                    Stock físico: {item.stock.physical} ·
-                                    Reservado: {item.stock.reserved}
-                                  </Text>
-                                  <Text style={styles.productStock}>
-                                    Disponível: {item.stock.available}
-                                  </Text>
-                                </View>
-                                <Text style={styles.productPrice}>
-                                  {formatKz(item.price)}
-                                </Text>
-                              </View>
-                              <TextInput
-                                value={priceDrafts[item.id] || ""}
-                                onChangeText={(value) =>
-                                  setPriceDrafts((current) => ({
-                                    ...current,
-                                    [item.id]: value,
-                                  }))
-                                }
-                                keyboardType="decimal-pad"
-                                placeholder="Novo preço de venda em Kz"
-                                placeholderTextColor="#8994a5"
-                                style={styles.formInput}
-                              />
-                              <Pressable
-                                onPress={() => updateSellerPrice(item)}
-                                disabled={authBusy}
-                                style={[
-                                  styles.secondaryButton,
-                                  authBusy && styles.buttonDisabled,
-                                ]}
-                              >
-                                <Text style={styles.secondaryButtonText}>
-                                  Actualizar preço
-                                </Text>
-                              </Pressable>
-                              <TextInput
-                                value={stockDrafts[item.id] || ""}
-                                onChangeText={(value) =>
-                                  setStockDrafts((current) => ({
-                                    ...current,
-                                    [item.id]: value,
-                                  }))
-                                }
-                                keyboardType="numbers-and-punctuation"
-                                placeholder="Quantidade (+ entrada / - saída)"
-                                placeholderTextColor="#8994a5"
-                                style={styles.formInput}
-                              />
-                              <TextInput
-                                value={stockReasons[item.id] || ""}
-                                onChangeText={(value) =>
-                                  setStockReasons((current) => ({
-                                    ...current,
-                                    [item.id]: value,
-                                  }))
-                                }
-                                placeholder="Motivo do movimento"
-                                placeholderTextColor="#8994a5"
-                                style={styles.formInput}
-                              />
-                              <Pressable
-                                onPress={() => adjustSellerStock(item)}
-                                disabled={authBusy}
-                                style={[
-                                  styles.primaryButton,
-                                  authBusy && styles.buttonDisabled,
-                                ]}
-                              >
-                                <Text style={styles.primaryButtonText}>
-                                  Registar movimento de stock
-                                </Text>
-                              </Pressable>
-                            </View>
-                          ))}
-                          {sellerProducts.length === 0 ? (
-                            <Text style={styles.formHint}>
-                              Ainda não existem produtos associados ao
-                              estabelecimento.
-                            </Text>
-                          ) : null}
-                        </>
+                {otpRequested ? (
+                  <>
+                    <View style={styles.registrationField}>
+                      <Text style={styles.registrationFieldLabel}>
+                        {developmentOtpCode
+                          ? "Código de demonstração"
+                          : "Código de confirmação"}
+                      </Text>
+                      {developmentOtpCode ? (
+                        <Text
+                          style={styles.registrationDemoCode}
+                          accessibilityLabel={`Código de demonstração ${developmentOtpCode.split("").join(" ")}`}
+                        >
+                          {developmentOtpCode.split("").join(" ")}
+                        </Text>
                       ) : (
-                        <>
-                          <Text style={styles.pendingStatus}>
-                            Candidatura em análise
-                          </Text>
-                          <Text style={styles.formHint}>
-                            O estabelecimento ainda aguarda aprovação
-                            administrativa. A gestão de catálogo e stock só fica
-                            disponível depois da aprovação.
-                          </Text>
-                        </>
+                        <TextInput
+                          value={otpCode}
+                          onChangeText={setOtpCode}
+                          placeholder="Código de 6 dígitos"
+                          placeholderTextColor="#536B84"
+                          keyboardType="number-pad"
+                          autoComplete="one-time-code"
+                          textContentType="oneTimeCode"
+                          maxLength={6}
+                          style={styles.registrationFieldInput}
+                          accessibilityLabel="Código de confirmação de seis dígitos"
+                        />
                       )}
                     </View>
-                  ) : (
-                    <View style={styles.profileCard}>
-                      <Text style={styles.sectionTitle}>
-                        Tornar-se vendedor
-                      </Text>
-                      <Text style={styles.formHint}>
-                        Submeta os dados do estabelecimento. A equipa
-                        administrativa irá validar a candidatura antes de
-                        activar a gestão de produtos e stock.
-                      </Text>
-                      <TextInput
-                        value={sellerApplicationName}
-                        onChangeText={setSellerApplicationName}
-                        placeholder="Nome do estabelecimento"
-                        placeholderTextColor="#8994a5"
-                        style={styles.formInput}
-                        maxLength={120}
-                      />
-                      <Pressable
-                        onPress={submitSellerApplication}
-                        disabled={
-                          authBusy || sellerApplicationName.trim().length < 2
-                        }
-                        style={[
-                          styles.primaryButton,
-                          (authBusy ||
-                            sellerApplicationName.trim().length < 2) &&
-                            styles.buttonDisabled,
-                        ]}
-                      >
-                        <Text style={styles.primaryButtonText}>
-                          {authBusy ? "A submeter…" : "Submeter candidatura"}
+                    <View style={styles.registrationResendNotice}>
+                      {otpResendCountdownSeconds > 0 ? (
+                        <Text
+                          style={styles.registrationResendTitle}
+                          accessibilityLabel={`Reenvio disponível em ${formatCountdown(otpResendCountdownSeconds)}`}
+                        >
+                          Reenvio disponível em{" "}
+                          {formatCountdown(otpResendCountdownSeconds)}
                         </Text>
-                      </Pressable>
-                      {sellerError ? (
-                        <Text style={styles.formError}>{sellerError}</Text>
-                      ) : null}
+                      ) : (
+                        <Pressable
+                          onPress={requestOtp}
+                          disabled={authBusy}
+                          accessibilityRole="button"
+                          accessibilityState={{ disabled: authBusy }}
+                        >
+                          <Text style={styles.registrationResendTitle}>
+                            {authBusy
+                              ? "A pedir novo código…"
+                              : "Reenviar código"}
+                          </Text>
+                        </Pressable>
+                      )}
+                      <Text style={styles.registrationResendDescription}>
+                        Não partilhes o código com ninguém.
+                      </Text>
                     </View>
-                  )}
-                </>
-              ) : (
-                <View style={styles.profileCard}>
-                  <Text style={styles.profileEyebrow}>ACESSO SEGURO</Text>
-                  <Text style={styles.sectionTitle}>
-                    {otpRequested
-                      ? "Confirmar número"
-                      : "Entrar ou criar conta"}
-                  </Text>
-                  {!otpRequested ? (
-                    <>
-                      <View style={styles.authModeRow}>
-                        <Pressable
-                          onPress={() => {
-                            setAuthMode("LOGIN");
-                            setAuthError(null);
-                            setAuthMessage(null);
-                          }}
-                          style={[
-                            styles.authModeButton,
-                            authMode === "LOGIN" && styles.authModeButtonActive,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.authModeText,
-                              authMode === "LOGIN" && styles.authModeTextActive,
-                            ]}
-                          >
-                            Entrar
-                          </Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => {
-                            setAuthMode("REGISTER");
-                            setAuthError(null);
-                            setAuthMessage(null);
-                          }}
-                          style={[
-                            styles.authModeButton,
-                            authMode === "REGISTER" &&
-                              styles.authModeButtonActive,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.authModeText,
-                              authMode === "REGISTER" &&
-                                styles.authModeTextActive,
-                            ]}
-                          >
-                            Criar conta
-                          </Text>
-                        </Pressable>
-                      </View>
-                      {authMode === "REGISTER" ? (
-                        <TextInput
-                          value={authName}
-                          onChangeText={setAuthName}
-                          placeholder="Nome completo"
-                          placeholderTextColor="#8994a5"
-                          style={styles.formInput}
-                          maxLength={80}
-                        />
-                      ) : null}
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.registrationField}>
+                      <Text style={styles.registrationFieldLabel}>Nome</Text>
+                      <TextInput
+                        value={authName}
+                        onChangeText={setAuthName}
+                        placeholder="Ana Manuel"
+                        placeholderTextColor="#536B84"
+                        autoComplete="name"
+                        textContentType="name"
+                        returnKeyType="next"
+                        maxLength={80}
+                        style={styles.registrationFieldInput}
+                        accessibilityLabel="Nome completo"
+                      />
+                    </View>
+                    <View style={styles.registrationField}>
+                      <Text style={styles.registrationFieldLabel}>
+                        Número de telefone
+                      </Text>
                       <TextInput
                         value={authPhone}
                         onChangeText={setAuthPhone}
-                        placeholder="Telefone (ex.: 923456789)"
-                        placeholderTextColor="#8994a5"
+                        placeholder="+244 9XX XXX XXX"
+                        placeholderTextColor="#536B84"
                         keyboardType="phone-pad"
-                        autoCapitalize="none"
-                        style={styles.formInput}
+                        autoComplete="tel"
+                        textContentType="telephoneNumber"
+                        returnKeyType="done"
+                        style={styles.registrationFieldInput}
+                        accessibilityLabel="Número de telefone angolano"
                       />
-                      <Pressable
-                        onPress={requestOtp}
-                        disabled={authBusy || authPhone.trim().length < 9}
-                        style={[
-                          styles.primaryButton,
-                          (authBusy || authPhone.trim().length < 9) &&
-                            styles.buttonDisabled,
-                        ]}
-                      >
-                        <Text style={styles.primaryButtonText}>
-                          {authBusy
-                            ? "A pedir código…"
-                            : "Enviar código de confirmação"}
-                        </Text>
-                      </Pressable>
-                      <Text style={styles.formHint}>
-                        O código será enviado quando o serviço SMS estiver
-                        configurado. Em desenvolvimento, a API pode devolver um
-                        código de teste.
+                    </View>
+                  </>
+                )}
+
+                {!otpRequested && authMessage ? (
+                  <Text
+                    style={styles.registrationSuccess}
+                    accessibilityLiveRegion="polite"
+                  >
+                    {authMessage}
+                  </Text>
+                ) : null}
+                {authError ? (
+                  <Text
+                    style={styles.registrationError}
+                    accessibilityLiveRegion="assertive"
+                  >
+                    {authError}
+                  </Text>
+                ) : null}
+              </View>
+            ) : (
+              <View style={styles.profileContainer}>
+                {authRestoring ? (
+                  <View style={styles.statePanel}>
+                    <ActivityIndicator size="large" color="#f47b20" />
+                    <Text style={styles.stateText}>
+                      A validar a sessão guardada…
+                    </Text>
+                  </View>
+                ) : authUser && authToken ? (
+                  <>
+                    <View style={styles.profileCard}>
+                      <Text style={styles.profileEyebrow}>A SUA CONTA</Text>
+                      <Text style={styles.profileName}>
+                        {authUser.name || "Utilizador Gás Express"}
                       </Text>
-                    </>
-                  ) : (
-                    <>
-                      <Text style={styles.formHint}>
-                        Enviámos um pedido de confirmação para {authPhone}. O
-                        código tem validade limitada.
-                      </Text>
-                      <TextInput
-                        value={otpCode}
-                        onChangeText={setOtpCode}
-                        placeholder="Código de 6 dígitos"
-                        placeholderTextColor="#8994a5"
-                        keyboardType="number-pad"
-                        maxLength={6}
-                        style={styles.formInput}
-                      />
+                      <Text style={styles.profilePhone}>{authUser.phone}</Text>
+                      <View style={styles.roleChips}>
+                        {authUser.roles.map((role) => (
+                          <View key={role} style={styles.roleChip}>
+                            <Text style={styles.roleChipText}>{role}</Text>
+                          </View>
+                        ))}
+                      </View>
                       <Pressable
-                        onPress={verifyOtp}
-                        disabled={authBusy || !/^\d{6}$/.test(otpCode)}
+                        onPress={logout}
+                        disabled={authBusy}
                         style={[
-                          styles.primaryButton,
-                          (authBusy || !/^\d{6}$/.test(otpCode)) &&
-                            styles.buttonDisabled,
+                          styles.secondaryButton,
+                          authBusy && styles.buttonDisabled,
                         ]}
-                      >
-                        <Text style={styles.primaryButtonText}>
-                          {authBusy ? "A validar…" : "Confirmar e entrar"}
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => {
-                          setOtpRequested(false);
-                          setOtpCode("");
-                          setAuthError(null);
-                          setAuthMessage(null);
-                        }}
-                        style={styles.secondaryButton}
                       >
                         <Text style={styles.secondaryButtonText}>
-                          Alterar telefone ou modo de acesso
+                          {authBusy ? "A terminar sessão…" : "Terminar sessão"}
                         </Text>
                       </Pressable>
-                    </>
-                  )}
-                  {authMessage ? (
-                    <Text style={styles.formSuccess}>{authMessage}</Text>
-                  ) : null}
-                  {authError ? (
-                    <Text style={styles.formError}>{authError}</Text>
-                  ) : null}
-                </View>
-              )}
+                    </View>
+
+                    {authUser.roles.includes("SELLER") ? (
+                      <View style={styles.profileCard}>
+                        <Text style={styles.sectionTitle}>
+                          Área do vendedor
+                        </Text>
+                        {sellerLoading ? (
+                          <View style={styles.inlineLoading}>
+                            <ActivityIndicator color="#f47b20" />
+                            <Text style={styles.stateText}>
+                              A carregar o estabelecimento…
+                            </Text>
+                          </View>
+                        ) : sellerError ? (
+                          <Text style={styles.formError}>{sellerError}</Text>
+                        ) : sellerProfile?.approved ? (
+                          <>
+                            <Text style={styles.profileName}>
+                              {sellerProfile.businessName}
+                            </Text>
+                            <Text style={styles.approvedStatus}>
+                              Estabelecimento aprovado
+                            </Text>
+                            <Text style={styles.sectionSubtitle}>
+                              {sellerProducts.length} produto(s) associado(s)
+                            </Text>
+
+                            <View style={styles.managedProduct}>
+                              <Text style={styles.sectionTitle}>
+                                Adicionar produto
+                              </Text>
+                              <Text style={styles.formHint}>
+                                Seleccione um artigo do catálogo global e defina
+                                o preço praticado pelo seu estabelecimento.
+                              </Text>
+                              {availableCatalogProducts.length === 0 ? (
+                                <Text style={styles.formHint}>
+                                  O catálogo global ainda não tem produtos
+                                  activos. Contacte a administração para os
+                                  cadastrar.
+                                </Text>
+                              ) : (
+                                availableCatalogProducts.map((product) => (
+                                  <Pressable
+                                    key={product.id}
+                                    onPress={() =>
+                                      setSelectedCatalogProductId(product.id)
+                                    }
+                                    style={[
+                                      styles.catalogChoice,
+                                      selectedCatalogProductId === product.id &&
+                                        styles.catalogChoiceSelected,
+                                    ]}
+                                    accessibilityRole="radio"
+                                    accessibilityState={{
+                                      selected:
+                                        selectedCatalogProductId === product.id,
+                                    }}
+                                  >
+                                    <View style={styles.productCopy}>
+                                      <Text style={styles.productName}>
+                                        {product.name}
+                                      </Text>
+                                      <Text style={styles.productStock}>
+                                        {product.capacityKg} kg
+                                      </Text>
+                                    </View>
+                                    <Text style={styles.catalogChoiceMark}>
+                                      {selectedCatalogProductId === product.id
+                                        ? "Seleccionado"
+                                        : "Seleccionar"}
+                                    </Text>
+                                  </Pressable>
+                                ))
+                              )}
+                              <TextInput
+                                value={newSellerPrice}
+                                onChangeText={setNewSellerPrice}
+                                keyboardType="decimal-pad"
+                                placeholder="Preço de venda em Kz (ex.: 12500)"
+                                placeholderTextColor="#8994a5"
+                                style={styles.formInput}
+                              />
+                              <Pressable
+                                onPress={addSellerProduct}
+                                disabled={
+                                  authBusy ||
+                                  availableCatalogProducts.length === 0
+                                }
+                                style={[
+                                  styles.primaryButton,
+                                  (authBusy ||
+                                    availableCatalogProducts.length === 0) &&
+                                    styles.buttonDisabled,
+                                ]}
+                              >
+                                <Text style={styles.primaryButtonText}>
+                                  {authBusy
+                                    ? "A guardar…"
+                                    : "Associar produto ao estabelecimento"}
+                                </Text>
+                              </Pressable>
+                            </View>
+
+                            {sellerProducts.map((item) => (
+                              <View key={item.id} style={styles.managedProduct}>
+                                <View style={styles.managedProductHeader}>
+                                  <View style={styles.productCopy}>
+                                    <Text style={styles.productName}>
+                                      {item.name} · {item.capacityKg} kg
+                                    </Text>
+                                    <Text style={styles.productStock}>
+                                      Stock físico: {item.stock.physical} ·
+                                      Reservado: {item.stock.reserved}
+                                    </Text>
+                                    <Text style={styles.productStock}>
+                                      Disponível: {item.stock.available}
+                                    </Text>
+                                  </View>
+                                  <Text style={styles.productPrice}>
+                                    {formatKz(item.price)}
+                                  </Text>
+                                </View>
+                                <TextInput
+                                  value={priceDrafts[item.id] || ""}
+                                  onChangeText={(value) =>
+                                    setPriceDrafts((current) => ({
+                                      ...current,
+                                      [item.id]: value,
+                                    }))
+                                  }
+                                  keyboardType="decimal-pad"
+                                  placeholder="Novo preço de venda em Kz"
+                                  placeholderTextColor="#8994a5"
+                                  style={styles.formInput}
+                                />
+                                <Pressable
+                                  onPress={() => updateSellerPrice(item)}
+                                  disabled={authBusy}
+                                  style={[
+                                    styles.secondaryButton,
+                                    authBusy && styles.buttonDisabled,
+                                  ]}
+                                >
+                                  <Text style={styles.secondaryButtonText}>
+                                    Actualizar preço
+                                  </Text>
+                                </Pressable>
+                                <TextInput
+                                  value={stockDrafts[item.id] || ""}
+                                  onChangeText={(value) =>
+                                    setStockDrafts((current) => ({
+                                      ...current,
+                                      [item.id]: value,
+                                    }))
+                                  }
+                                  keyboardType="numbers-and-punctuation"
+                                  placeholder="Quantidade (+ entrada / - saída)"
+                                  placeholderTextColor="#8994a5"
+                                  style={styles.formInput}
+                                />
+                                <TextInput
+                                  value={stockReasons[item.id] || ""}
+                                  onChangeText={(value) =>
+                                    setStockReasons((current) => ({
+                                      ...current,
+                                      [item.id]: value,
+                                    }))
+                                  }
+                                  placeholder="Motivo do movimento"
+                                  placeholderTextColor="#8994a5"
+                                  style={styles.formInput}
+                                />
+                                <Pressable
+                                  onPress={() => adjustSellerStock(item)}
+                                  disabled={authBusy}
+                                  style={[
+                                    styles.primaryButton,
+                                    authBusy && styles.buttonDisabled,
+                                  ]}
+                                >
+                                  <Text style={styles.primaryButtonText}>
+                                    Registar movimento de stock
+                                  </Text>
+                                </Pressable>
+                              </View>
+                            ))}
+                            {sellerProducts.length === 0 ? (
+                              <Text style={styles.formHint}>
+                                Ainda não existem produtos associados ao
+                                estabelecimento.
+                              </Text>
+                            ) : null}
+                          </>
+                        ) : (
+                          <>
+                            <Text style={styles.pendingStatus}>
+                              Candidatura em análise
+                            </Text>
+                            <Text style={styles.formHint}>
+                              O estabelecimento ainda aguarda aprovação
+                              administrativa. A gestão de catálogo e stock só
+                              fica disponível depois da aprovação.
+                            </Text>
+                          </>
+                        )}
+                      </View>
+                    ) : (
+                      <View style={styles.profileCard}>
+                        <Text style={styles.sectionTitle}>
+                          Tornar-se vendedor
+                        </Text>
+                        <Text style={styles.formHint}>
+                          Submeta os dados do estabelecimento. A equipa
+                          administrativa irá validar a candidatura antes de
+                          activar a gestão de produtos e stock.
+                        </Text>
+                        <TextInput
+                          value={sellerApplicationName}
+                          onChangeText={setSellerApplicationName}
+                          placeholder="Nome do estabelecimento"
+                          placeholderTextColor="#8994a5"
+                          style={styles.formInput}
+                          maxLength={120}
+                        />
+                        <Pressable
+                          onPress={submitSellerApplication}
+                          disabled={
+                            authBusy || sellerApplicationName.trim().length < 2
+                          }
+                          style={[
+                            styles.primaryButton,
+                            (authBusy ||
+                              sellerApplicationName.trim().length < 2) &&
+                              styles.buttonDisabled,
+                          ]}
+                        >
+                          <Text style={styles.primaryButtonText}>
+                            {authBusy ? "A submeter…" : "Submeter candidatura"}
+                          </Text>
+                        </Pressable>
+                        {sellerError ? (
+                          <Text style={styles.formError}>{sellerError}</Text>
+                        ) : null}
+                      </View>
+                    )}
+                  </>
+                ) : (
+                  <View style={styles.profileCard}>
+                    <Text style={styles.profileEyebrow}>ACESSO SEGURO</Text>
+                    <Text style={styles.sectionTitle}>
+                      {otpRequested
+                        ? "Confirmar número"
+                        : "Entrar ou criar conta"}
+                    </Text>
+                    {!otpRequested ? (
+                      <>
+                        <View style={styles.authModeRow}>
+                          <Pressable
+                            onPress={() => {
+                              setAuthMode("LOGIN");
+                              setAuthError(null);
+                              setAuthMessage(null);
+                            }}
+                            style={[
+                              styles.authModeButton,
+                              authMode === "LOGIN" &&
+                                styles.authModeButtonActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.authModeText,
+                                authMode === "LOGIN" &&
+                                  styles.authModeTextActive,
+                              ]}
+                            >
+                              Entrar
+                            </Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => {
+                              setAuthMode("REGISTER");
+                              setAuthError(null);
+                              setAuthMessage(null);
+                            }}
+                            style={[
+                              styles.authModeButton,
+                              authMode === "REGISTER" &&
+                                styles.authModeButtonActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.authModeText,
+                                authMode === "REGISTER" &&
+                                  styles.authModeTextActive,
+                              ]}
+                            >
+                              Criar conta
+                            </Text>
+                          </Pressable>
+                        </View>
+                        {authMode === "REGISTER" ? (
+                          <TextInput
+                            value={authName}
+                            onChangeText={setAuthName}
+                            placeholder="Nome completo"
+                            placeholderTextColor="#8994a5"
+                            style={styles.formInput}
+                            maxLength={80}
+                          />
+                        ) : null}
+                        <TextInput
+                          value={authPhone}
+                          onChangeText={setAuthPhone}
+                          placeholder="Telefone (ex.: 923456789)"
+                          placeholderTextColor="#8994a5"
+                          keyboardType="phone-pad"
+                          autoCapitalize="none"
+                          style={styles.formInput}
+                        />
+                        <Pressable
+                          onPress={requestOtp}
+                          disabled={authBusy || authPhone.trim().length < 9}
+                          style={[
+                            styles.primaryButton,
+                            (authBusy || authPhone.trim().length < 9) &&
+                              styles.buttonDisabled,
+                          ]}
+                        >
+                          <Text style={styles.primaryButtonText}>
+                            {authBusy
+                              ? "A pedir código…"
+                              : "Enviar código de confirmação"}
+                          </Text>
+                        </Pressable>
+                        <Text style={styles.formHint}>
+                          O código será enviado quando o serviço SMS estiver
+                          configurado. Em desenvolvimento, a API pode devolver
+                          um código de teste.
+                        </Text>
+                      </>
+                    ) : (
+                      <>
+                        <Text style={styles.formHint}>
+                          Enviámos um pedido de confirmação para {authPhone}. O
+                          código tem validade limitada.
+                        </Text>
+                        <TextInput
+                          value={otpCode}
+                          onChangeText={setOtpCode}
+                          placeholder="Código de 6 dígitos"
+                          placeholderTextColor="#8994a5"
+                          keyboardType="number-pad"
+                          maxLength={6}
+                          style={styles.formInput}
+                        />
+                        <Pressable
+                          onPress={verifyOtp}
+                          disabled={authBusy || !/^\d{6}$/.test(otpCode)}
+                          style={[
+                            styles.primaryButton,
+                            (authBusy || !/^\d{6}$/.test(otpCode)) &&
+                              styles.buttonDisabled,
+                          ]}
+                        >
+                          <Text style={styles.primaryButtonText}>
+                            {authBusy ? "A validar…" : "Confirmar e entrar"}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            setOtpRequested(false);
+                            setOtpCode("");
+                            setAuthError(null);
+                            setAuthMessage(null);
+                          }}
+                          style={styles.secondaryButton}
+                        >
+                          <Text style={styles.secondaryButtonText}>
+                            Alterar telefone ou modo de acesso
+                          </Text>
+                        </Pressable>
+                      </>
+                    )}
+                    {authMessage ? (
+                      <Text style={styles.formSuccess}>{authMessage}</Text>
+                    ) : null}
+                    {authError ? (
+                      <Text style={styles.formError}>{authError}</Text>
+                    ) : null}
+                  </View>
+                )}
+              </View>
+            )}
+          </ScrollView>
+          {isRegistrationScreen ? (
+            <View style={styles.registrationFooter}>
+              <Pressable
+                onPress={otpRequested ? verifyOtp : requestOtp}
+                disabled={
+                  otpRequested
+                    ? !canVerifyRegistrationCode
+                    : !canRequestRegistrationCode
+                }
+                style={[
+                  styles.registrationPrimaryButton,
+                  (otpRequested
+                    ? !canVerifyRegistrationCode
+                    : !canRequestRegistrationCode) &&
+                    styles.registrationButtonDisabled,
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{
+                  disabled: otpRequested
+                    ? !canVerifyRegistrationCode
+                    : !canRequestRegistrationCode,
+                }}
+              >
+                <Text style={styles.registrationPrimaryButtonText}>
+                  {authBusy
+                    ? otpRequested
+                      ? "A validar…"
+                      : "A pedir código…"
+                    : otpRequested
+                      ? "Confirmar código"
+                      : "Enviar código"}
+                </Text>
+              </Pressable>
+              {!otpRequested ? (
+                <Pressable
+                  onPress={() => {
+                    setAuthMode("LOGIN");
+                    setAuthError(null);
+                    setAuthMessage(null);
+                  }}
+                  style={styles.registrationSecondaryButton}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.registrationSecondaryButtonText}>
+                    Já tenho conta
+                  </Text>
+                </Pressable>
+              ) : null}
+              {__DEV__ ? (
+                <Text style={styles.registrationFootnote}>
+                  DEMONSTRAÇÃO · DADOS FICTÍCIOS
+                </Text>
+              ) : null}
+            </View>
+          ) : (
+            <View style={styles.bottomNav}>
+              <NavItem
+                label="Início"
+                active={activeTab === "home"}
+                onPress={() => setActiveTab("home")}
+              />
+              <NavItem
+                label="Pedidos"
+                active={activeTab === "orders"}
+                onPress={() => setActiveTab("orders")}
+              />
+              <NavItem
+                label="Perfil"
+                active={activeTab === "profile"}
+                onPress={() => setActiveTab("profile")}
+              />
             </View>
           )}
-        </ScrollView>
-
-        <View style={styles.bottomNav}>
-          <NavItem
-            label="Início"
-            active={activeTab === "home"}
-            onPress={() => setActiveTab("home")}
-          />
-          <NavItem
-            label="Pedidos"
-            active={activeTab === "orders"}
-            onPress={() => setActiveTab("orders")}
-          />
-          <NavItem
-            label="Perfil"
-            active={activeTab === "profile"}
-            onPress={() => setActiveTab("profile")}
-          />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -1425,6 +1781,297 @@ function NavItem({
 }
 
 const styles = StyleSheet.create({
+  keyboardAvoidingView: { flex: 1 },
+  registrationSafeArea: { backgroundColor: "#fff" },
+  registrationPage: { backgroundColor: "#f4f7fb" },
+  registrationHeader: {
+    minHeight: 61,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#fff",
+    paddingHorizontal: 20,
+  },
+  registrationHeaderStart: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  registrationBackButton: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#f4f7fb",
+    borderRadius: 13,
+  },
+  registrationBackArrow: {
+    color: "#173650",
+    fontSize: 24,
+    lineHeight: 28,
+    fontWeight: "700",
+  },
+  registrationBrand: {
+    color: "#183f61",
+    fontSize: 18,
+    fontWeight: "800",
+  },
+  registrationHeaderMeta: { alignItems: "flex-end", gap: 7 },
+  registrationMenuMark: { flexDirection: "row", gap: 7 },
+  registrationMenuLine: {
+    width: 10,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: "#203a56",
+  },
+  registrationAudience: {
+    color: "#095bbd",
+    fontSize: 9,
+    fontWeight: "900",
+    letterSpacing: 0.6,
+  },
+  registrationContent: {
+    flexGrow: 1,
+    paddingTop: 19,
+    paddingBottom: 22,
+  },
+  registrationBody: { flexGrow: 1 },
+  registrationEyebrow: {
+    color: "#095bbd",
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 0.55,
+  },
+  registrationTitle: {
+    color: "#173650",
+    fontSize: 29,
+    lineHeight: 35,
+    fontWeight: "800",
+    marginTop: 3,
+  },
+  registrationDescription: {
+    color: "#4b647e",
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 2,
+  },
+  registrationHero: {
+    minHeight: 161,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    backgroundColor: "#123b5d",
+    borderRadius: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    marginTop: 12,
+    overflow: "hidden",
+  },
+  registrationHeroCopy: { flex: 1, minWidth: 0 },
+  registrationHeroEyebrow: {
+    color: "#c5d8e9",
+    fontSize: 9,
+    lineHeight: 13,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+  },
+  registrationHeroTitle: {
+    color: "#fff",
+    fontSize: 33,
+    lineHeight: 36,
+    fontWeight: "900",
+    marginTop: 8,
+  },
+  registrationHeroDescription: {
+    color: "#f4f8fc",
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 7,
+  },
+  registrationIllustration: {
+    width: 94,
+    height: 94,
+    flexShrink: 0,
+    borderRadius: 47,
+    backgroundColor: "#285575",
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+  },
+  registrationIllustrationRing: {
+    position: "absolute",
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: "#76a8cf",
+  },
+  registrationBottle: {
+    width: 40,
+    height: 49,
+    borderRadius: 7,
+    backgroundColor: "#3d9cf0",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    marginTop: 8,
+  },
+  registrationBottleNeck: {
+    position: "absolute",
+    top: -10,
+    width: 12,
+    height: 7,
+    borderRadius: 1,
+    backgroundColor: "#e1f1ff",
+  },
+  registrationBottleGuard: {
+    position: "absolute",
+    top: -5,
+    width: 25,
+    height: 10,
+    borderRadius: 2,
+    backgroundColor: "#b9e1ff",
+  },
+  registrationBottleBand: {
+    width: 24,
+    height: 3,
+    backgroundColor: "#8bc9ff",
+    marginBottom: 15,
+  },
+  registrationBottleDrop: {
+    position: "absolute",
+    bottom: 10,
+    width: 10,
+    height: 10,
+    borderTopLeftRadius: 1,
+    borderRadius: 6,
+    backgroundColor: "#fff",
+    transform: [{ rotate: "45deg" }],
+  },
+  registrationField: {
+    minHeight: 74,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#d8e3ee",
+    borderRadius: 13,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginTop: 12,
+  },
+  registrationFieldLabel: {
+    color: "#173650",
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  registrationFieldInput: {
+    width: "100%",
+    minHeight: 25,
+    paddingVertical: 1,
+    paddingHorizontal: 0,
+    color: "#536b84",
+    fontSize: 15,
+    lineHeight: 21,
+    textAlign: "center",
+  },
+  registrationFieldValue: {
+    color: "#536b84",
+    fontSize: 15,
+    lineHeight: 21,
+    marginTop: 3,
+  },
+  registrationDemoCode: {
+    color: "#536b84",
+    fontSize: 15,
+    lineHeight: 21,
+    letterSpacing: 7,
+    marginTop: 3,
+  },
+  registrationResendNotice: {
+    minHeight: 74,
+    justifyContent: "center",
+    backgroundColor: "#e8f2ff",
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginTop: 12,
+    gap: 5,
+  },
+  registrationResendTitle: {
+    color: "#095bbd",
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "700",
+  },
+  registrationResendDescription: {
+    color: "#095bbd",
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  registrationSuccess: {
+    color: "#177b50",
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 12,
+    textAlign: "center",
+  },
+  registrationError: {
+    color: "#a13d2d",
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 12,
+    textAlign: "center",
+  },
+  registrationFooter: {
+    gap: 8,
+    backgroundColor: "#fff",
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 12,
+  },
+  registrationPrimaryButton: {
+    minHeight: 50,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#095bbe",
+    borderRadius: 11,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  registrationPrimaryButtonText: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  registrationButtonDisabled: { opacity: 0.5 },
+  registrationSecondaryButton: {
+    minHeight: 51,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#d8e3ee",
+    borderRadius: 11,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  registrationSecondaryButtonText: {
+    color: "#173650",
+    fontSize: 13,
+    fontWeight: "500",
+  },
+  registrationFootnote: {
+    color: "#49627e",
+    fontSize: 9,
+    lineHeight: 13,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+    textAlign: "center",
+    marginTop: 2,
+  },
   safeArea: { flex: 1, backgroundColor: "#f5f7fb" },
   page: { flex: 1, backgroundColor: "#f5f7fb" },
   container: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 28 },

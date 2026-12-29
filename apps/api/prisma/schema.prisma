@@ -58,11 +58,25 @@ model User {
 
   sellerProfile  SellerProfile?
   courierProfile CourierProfile?
+  customerAddress CustomerAddress?
   orders         Order[] @relation("CustomerOrders")
   auditLogs      AuditLog[]
   sessions       AuthSession[]
 
   @@index([phone])
+}
+
+model CustomerAddress {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id])
+  municipality String
+  neighborhood String
+  reference    String
+  latitude     Decimal? @db.Decimal(11, 8)
+  longitude    Decimal? @db.Decimal(11, 8)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 model OtpChallenge {
