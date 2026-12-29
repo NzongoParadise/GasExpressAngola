@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import * as SecureStore from 'expo-secure-store';
+import { useEffect, useMemo, useState } from "react";
+import * as SecureStore from "expo-secure-store";
 import {
   ActivityIndicator,
   Platform,
@@ -11,7 +11,13 @@ import {
   Text,
   TextInput,
   View,
-} from 'react-native';
+} from "react-native";
+
+declare const process: {
+  env: {
+    EXPO_PUBLIC_API_BASE_URL?: string;
+  };
+};
 
 type Product = {
   id: string;
@@ -31,7 +37,7 @@ type Seller = {
   products: Product[];
 };
 
-type Tab = 'home' | 'orders' | 'profile';
+type Tab = "home" | "orders" | "profile";
 
 type SessionUser = {
   id: string;
@@ -44,7 +50,7 @@ type SellerProfile = {
   id: string;
   businessName: string;
   approved: boolean;
-  status: 'APPROVED' | 'PENDING_APPROVAL';
+  status: "APPROVED" | "PENDING_APPROVAL";
 };
 
 type SellerProductItem = {
@@ -69,35 +75,57 @@ type GlobalCatalogProduct = {
 
 // Android Emulator uses 10.0.2.2 to reach the host machine.
 // On a physical phone, replace this with the computer's LAN IP address.
-const AUTH_TOKEN_KEY = 'gas-express-access-token';
+const AUTH_TOKEN_KEY = "gas-express-access-token";
 
-const API_BASE_URL = Platform.select({
-  android: 'http://10.0.2.2:4000',
-  default: 'http://localhost:4000',
-}) ?? 'http://localhost:4000';
+const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") ||
+  (__DEV__
+    ? (Platform.select({
+        android: "http://10.0.2.2:4000",
+        default: "http://localhost:4000",
+      }) ?? null)
+    : null);
+
+function apiUrl(path: string): string {
+  if (!API_BASE_URL) {
+    throw new Error("Configure EXPO_PUBLIC_API_BASE_URL para ligar à API.");
+  }
+  if (!__DEV__ && !API_BASE_URL.startsWith("https://")) {
+    throw new Error(
+      "A API tem de usar HTTPS fora do ambiente de desenvolvimento.",
+    );
+  }
+  return `${API_BASE_URL}${path}`;
+}
+
+function isPositivePrice(value: string): boolean {
+  return (
+    /^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(value) && /[1-9]/.test(value)
+  );
+}
 
 function isProduct(value: unknown): value is Product {
-  if (typeof value !== 'object' || value === null) return false;
+  if (typeof value !== "object" || value === null) return false;
   const item = value as Record<string, unknown>;
   return (
-    typeof item.id === 'string' &&
-    typeof item.sellerProductId === 'string' &&
-    typeof item.name === 'string' &&
-    typeof item.capacityKg === 'string' &&
-    typeof item.price === 'string' &&
-    typeof item.available === 'boolean' &&
-    typeof item.stockLabel === 'string'
+    typeof item.id === "string" &&
+    typeof item.sellerProductId === "string" &&
+    typeof item.name === "string" &&
+    typeof item.capacityKg === "string" &&
+    typeof item.price === "string" &&
+    typeof item.available === "boolean" &&
+    typeof item.stockLabel === "string"
   );
 }
 
 function isSeller(value: unknown): value is Seller {
-  if (typeof value !== 'object' || value === null) return false;
+  if (typeof value !== "object" || value === null) return false;
   const seller = value as Record<string, unknown>;
   return (
-    typeof seller.id === 'string' &&
-    typeof seller.name === 'string' &&
-    (typeof seller.latitude === 'string' || seller.latitude === null) &&
-    (typeof seller.longitude === 'string' || seller.longitude === null) &&
+    typeof seller.id === "string" &&
+    typeof seller.name === "string" &&
+    (typeof seller.latitude === "string" || seller.latitude === null) &&
+    (typeof seller.longitude === "string" || seller.longitude === null) &&
     Array.isArray(seller.products) &&
     seller.products.every(isProduct)
   );
@@ -105,10 +133,10 @@ function isSeller(value: unknown): value is Seller {
 
 /** Formats a decimal string without converting money to a JS floating-point number. */
 function formatKz(value: string): string {
-  const [integerPart, fractionPart] = value.split('.');
-  const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  const fraction = fractionPart ? `,${fractionPart.replace(/0+$/, '')}` : '';
-  return `${grouped}${fraction === ',' ? '' : fraction} Kz`;
+  const [integerPart, fractionPart] = value.split(".");
+  const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const fraction = fractionPart ? `,${fractionPart.replace(/0+$/, "")}` : "";
+  return `${grouped}${fraction === "," ? "" : fraction} Kz`;
 }
 
 function ProductLine({ product }: { product: Product }) {
@@ -119,7 +147,7 @@ function ProductLine({ product }: { product: Product }) {
           {product.name} · {product.capacityKg} kg
         </Text>
         <Text style={styles.productStock}>
-          {product.available ? product.stockLabel : 'Sem stock disponível'}
+          {product.available ? product.stockLabel : "Sem stock disponível"}
         </Text>
       </View>
       <Text style={styles.productPrice}>{formatKz(product.price)}</Text>
@@ -128,16 +156,22 @@ function ProductLine({ product }: { product: Product }) {
 }
 
 function SellerCard({ seller }: { seller: Seller }) {
-  const availableProducts = seller.products.filter((product) => product.available);
+  const availableProducts = seller.products.filter(
+    (product) => product.available,
+  );
 
   return (
     <View style={styles.sellerCard}>
       <View style={styles.sellerHeader}>
         <View style={styles.sellerMark}>
-          <Text style={styles.sellerMarkText}>{seller.name.trim().charAt(0).toUpperCase() || 'G'}</Text>
+          <Text style={styles.sellerMarkText}>
+            {seller.name.trim().charAt(0).toUpperCase() || "G"}
+          </Text>
         </View>
         <View style={styles.sellerHeading}>
-          <Text style={styles.sellerName} numberOfLines={1}>{seller.name}</Text>
+          <Text style={styles.sellerName} numberOfLines={1}>
+            {seller.name}
+          </Text>
           <Text style={styles.sellerCaption}>Vendedor aprovado</Text>
         </View>
         <View style={styles.approvedBadge}>
@@ -147,11 +181,15 @@ function SellerCard({ seller }: { seller: Seller }) {
 
       <View style={styles.products}>
         {availableProducts.length > 0 ? (
-          availableProducts.slice(0, 3).map((product) => (
-            <ProductLine key={product.sellerProductId} product={product} />
-          ))
+          availableProducts
+            .slice(0, 3)
+            .map((product) => (
+              <ProductLine key={product.sellerProductId} product={product} />
+            ))
         ) : (
-          <Text style={styles.emptyStock}>Sem produtos com stock disponível neste momento.</Text>
+          <Text style={styles.emptyStock}>
+            Sem produtos com stock disponível neste momento.
+          </Text>
         )}
       </View>
     </View>
@@ -181,27 +219,31 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [activeTab, setActiveTab] = useState<Tab>('home');
+  const [search, setSearch] = useState("");
+  const [activeTab, setActiveTab] = useState<Tab>("home");
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<SessionUser | null>(null);
   const [authRestoring, setAuthRestoring] = useState(true);
   const [authBusy, setAuthBusy] = useState(false);
-  const [authMode, setAuthMode] = useState<'LOGIN' | 'REGISTER'>('LOGIN');
-  const [authPhone, setAuthPhone] = useState('');
-  const [authName, setAuthName] = useState('');
-  const [otpCode, setOtpCode] = useState('');
+  const [authMode, setAuthMode] = useState<"LOGIN" | "REGISTER">("LOGIN");
+  const [authPhone, setAuthPhone] = useState("");
+  const [authName, setAuthName] = useState("");
+  const [otpCode, setOtpCode] = useState("");
   const [otpRequested, setOtpRequested] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authMessage, setAuthMessage] = useState<string | null>(null);
-  const [sellerApplicationName, setSellerApplicationName] = useState('');
-  const [sellerProfile, setSellerProfile] = useState<SellerProfile | null>(null);
+  const [sellerApplicationName, setSellerApplicationName] = useState("");
+  const [sellerProfile, setSellerProfile] = useState<SellerProfile | null>(
+    null,
+  );
   const [sellerProducts, setSellerProducts] = useState<SellerProductItem[]>([]);
-  const [sellerCatalog, setSellerCatalog] = useState<GlobalCatalogProduct[]>([]);
-  const [selectedCatalogProductId, setSelectedCatalogProductId] = useState('');
-  const [newSellerPrice, setNewSellerPrice] = useState('');
+  const [sellerCatalog, setSellerCatalog] = useState<GlobalCatalogProduct[]>(
+    [],
+  );
+  const [selectedCatalogProductId, setSelectedCatalogProductId] = useState("");
+  const [newSellerPrice, setNewSellerPrice] = useState("");
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
   const [sellerLoading, setSellerLoading] = useState(false);
   const [sellerError, setSellerError] = useState<string | null>(null);
@@ -216,19 +258,23 @@ export default function Home() {
       setError(null);
 
       try {
-        const response = await fetch(`${API_BASE_URL}/sellers/featured`, {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
+        const response = await fetch(apiUrl("/sellers/featured"), {
+          method: "GET",
+          headers: { Accept: "application/json" },
           signal: controller.signal,
         });
 
         if (!response.ok) {
-          throw new Error(`O serviço respondeu com o código ${response.status}.`);
+          throw new Error(
+            `O serviço respondeu com o código ${response.status}.`,
+          );
         }
 
         const payload: unknown = await response.json();
         if (!Array.isArray(payload) || !payload.every(isSeller)) {
-          throw new Error('A resposta recebida do marketplace não tem o formato esperado.');
+          throw new Error(
+            "A resposta recebida do marketplace não tem o formato esperado.",
+          );
         }
 
         if (!controller.signal.aborted) setSellers(payload);
@@ -238,7 +284,7 @@ export default function Home() {
         setError(
           cause instanceof Error
             ? cause.message
-            : 'Não foi possível contactar o marketplace.',
+            : "Não foi possível contactar o marketplace.",
         );
       } finally {
         if (!controller.signal.aborted) {
@@ -252,7 +298,6 @@ export default function Home() {
     return () => controller.abort();
   }, [refreshKey]);
 
-
   useEffect(() => {
     let active = true;
 
@@ -261,8 +306,11 @@ export default function Home() {
         const storedToken = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
         if (!storedToken) return;
 
-        const response = await fetch(API_BASE_URL + '/auth/me', {
-          headers: { Accept: 'application/json', Authorization: 'Bearer ' + storedToken },
+        const response = await fetch(apiUrl("/auth/me"), {
+          headers: {
+            Accept: "application/json",
+            Authorization: "Bearer " + storedToken,
+          },
         });
 
         if (response.status === 401 || response.status === 403) {
@@ -271,7 +319,7 @@ export default function Home() {
         }
 
         if (!response.ok) {
-          throw new Error('Não foi possível validar a sessão guardada.');
+          throw new Error("Não foi possível validar a sessão guardada.");
         }
 
         const payload = await response.json();
@@ -284,7 +332,7 @@ export default function Home() {
           setAuthError(
             cause instanceof Error
               ? cause.message
-              : 'Não foi possível validar a sessão neste momento.',
+              : "Não foi possível validar a sessão neste momento.",
           );
         }
       } finally {
@@ -299,7 +347,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!authToken || !authUser?.roles.includes('SELLER')) {
+    if (!authToken || !authUser?.roles.includes("SELLER")) {
       setSellerProfile(null);
       setSellerProducts([]);
       setSellerCatalog([]);
@@ -314,12 +362,15 @@ export default function Home() {
       setSellerError(null);
 
       try {
-        const profileResponse = await fetch(API_BASE_URL + '/seller/profile', {
-          headers: { Accept: 'application/json', Authorization: 'Bearer ' + authToken },
+        const profileResponse = await fetch(apiUrl("/seller/profile"), {
+          headers: {
+            Accept: "application/json",
+            Authorization: "Bearer " + authToken,
+          },
         });
 
         if (!profileResponse.ok) {
-          throw new Error('Não foi possível consultar o perfil de vendedor.');
+          throw new Error("Não foi possível consultar o perfil de vendedor.");
         }
 
         const profile = await profileResponse.json();
@@ -328,19 +379,26 @@ export default function Home() {
 
         if (profile?.approved === true) {
           const [productsResponse, catalogResponse] = await Promise.all([
-            fetch(API_BASE_URL + '/seller/products', {
-              headers: { Accept: 'application/json', Authorization: 'Bearer ' + authToken },
+            fetch(apiUrl("/seller/products"), {
+              headers: {
+                Accept: "application/json",
+                Authorization: "Bearer " + authToken,
+              },
             }),
-            fetch(API_BASE_URL + '/catalog/products', {
-              headers: { Accept: 'application/json' },
+            fetch(apiUrl("/catalog/products"), {
+              headers: { Accept: "application/json" },
             }),
           ]);
 
           if (!productsResponse.ok) {
-            throw new Error('Não foi possível carregar o catálogo do estabelecimento.');
+            throw new Error(
+              "Não foi possível carregar o catálogo do estabelecimento.",
+            );
           }
           if (!catalogResponse.ok) {
-            throw new Error('Não foi possível carregar o catálogo global de produtos.');
+            throw new Error(
+              "Não foi possível carregar o catálogo global de produtos.",
+            );
           }
 
           const [products, catalog] = await Promise.all([
@@ -348,9 +406,13 @@ export default function Home() {
             catalogResponse.json(),
           ]);
           if (active) {
-            setSellerProducts(Array.isArray(products) ? products as SellerProductItem[] : []);
+            setSellerProducts(
+              Array.isArray(products) ? (products as SellerProductItem[]) : [],
+            );
             setSellerCatalog(
-              Array.isArray(catalog?.items) ? catalog.items as GlobalCatalogProduct[] : [],
+              Array.isArray(catalog?.items)
+                ? (catalog.items as GlobalCatalogProduct[])
+                : [],
             );
           }
         } else {
@@ -362,7 +424,7 @@ export default function Home() {
           setSellerError(
             cause instanceof Error
               ? cause.message
-              : 'Não foi possível carregar a área do vendedor.',
+              : "Não foi possível carregar a área do vendedor.",
           );
         }
       } finally {
@@ -374,7 +436,7 @@ export default function Home() {
     return () => {
       active = false;
     };
-  }, [authToken, authUser?.roles.join('|')]);
+  }, [authToken, authUser?.roles.join("|")]);
 
   async function requestOtp() {
     setAuthBusy(true);
@@ -382,13 +444,16 @@ export default function Home() {
     setAuthMessage(null);
 
     try {
-      if (authMode === 'REGISTER' && authName.trim().length < 2) {
-        throw new Error('Indique o seu nome para criar a conta.');
+      if (authMode === "REGISTER" && authName.trim().length < 2) {
+        throw new Error("Indique o seu nome para criar a conta.");
       }
 
-      const response = await fetch(API_BASE_URL + '/auth/otp/request', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      const response = await fetch(apiUrl("/auth/otp/request"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
         body: JSON.stringify({
           phone: authPhone,
           purpose: authMode,
@@ -398,20 +463,25 @@ export default function Home() {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         const message = Array.isArray(payload?.message)
-          ? payload.message.join(' ')
+          ? payload.message.join(" ")
           : payload?.message;
-        throw new Error(message || 'Não foi possível pedir o código de confirmação.');
+        throw new Error(
+          message || "Não foi possível pedir o código de confirmação.",
+        );
       }
 
       setOtpRequested(true);
       setAuthMessage(
         payload?.developmentCode
-          ? 'Código de desenvolvimento: ' + payload.developmentCode
-          : payload?.message || 'Código solicitado. Verifique as suas mensagens.',
+          ? "Código de desenvolvimento: " + payload.developmentCode
+          : payload?.message ||
+              "Código solicitado. Verifique as suas mensagens.",
       );
     } catch (cause) {
       setAuthError(
-        cause instanceof Error ? cause.message : 'Não foi possível pedir o código.',
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível pedir o código.",
       );
     } finally {
       setAuthBusy(false);
@@ -423,48 +493,55 @@ export default function Home() {
     setAuthError(null);
 
     try {
-      const response = await fetch(API_BASE_URL + '/auth/otp/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      const response = await fetch(apiUrl("/auth/otp/verify"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
         body: JSON.stringify({
           phone: authPhone,
           purpose: authMode,
           code: otpCode,
-          ...(authMode === 'REGISTER' ? { name: authName.trim() } : {}),
+          ...(authMode === "REGISTER" ? { name: authName.trim() } : {}),
         }),
       });
 
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         const message = Array.isArray(payload?.message)
-          ? payload.message.join(' ')
+          ? payload.message.join(" ")
           : payload?.message;
-        throw new Error(message || 'O código não foi aceite.');
+        throw new Error(message || "O código não foi aceite.");
       }
 
-      if (typeof payload?.accessToken !== 'string' || !payload?.user) {
-        throw new Error('A API não devolveu uma sessão válida.');
+      if (typeof payload?.accessToken !== "string" || !payload?.user) {
+        throw new Error("A API não devolveu uma sessão válida.");
       }
 
       try {
         await SecureStore.setItemAsync(AUTH_TOKEN_KEY, payload.accessToken);
       } catch {
-        await fetch(API_BASE_URL + '/auth/logout', {
-          method: 'POST',
-          headers: { Authorization: 'Bearer ' + payload.accessToken },
+        await fetch(apiUrl("/auth/logout"), {
+          method: "POST",
+          headers: { Authorization: "Bearer " + payload.accessToken },
         }).catch(() => undefined);
-        throw new Error('Não foi possível guardar a sessão no armazenamento seguro do dispositivo.');
+        throw new Error(
+          "Não foi possível guardar a sessão no armazenamento seguro do dispositivo.",
+        );
       }
 
       setAuthToken(payload.accessToken);
       setAuthUser(payload.user as SessionUser);
       setOtpRequested(false);
-      setOtpCode('');
+      setOtpCode("");
       setAuthMessage(null);
       setAuthPhone(payload.user.phone || authPhone);
     } catch (cause) {
       setAuthError(
-        cause instanceof Error ? cause.message : 'Não foi possível validar o código.',
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível validar o código.",
       );
     } finally {
       setAuthBusy(false);
@@ -475,9 +552,9 @@ export default function Home() {
     setAuthBusy(true);
     try {
       if (authToken) {
-        await fetch(API_BASE_URL + '/auth/logout', {
-          method: 'POST',
-          headers: { Authorization: 'Bearer ' + authToken },
+        await fetch(apiUrl("/auth/logout"), {
+          method: "POST",
+          headers: { Authorization: "Bearer " + authToken },
         });
       }
     } catch {
@@ -488,7 +565,7 @@ export default function Home() {
       setAuthUser(null);
       setSellerProfile(null);
       setSellerProducts([]);
-      setAuthMode('LOGIN');
+      setAuthMode("LOGIN");
       setOtpRequested(false);
       setAuthMessage(null);
       setAuthError(null);
@@ -502,12 +579,12 @@ export default function Home() {
     setSellerError(null);
 
     try {
-      const response = await fetch(API_BASE_URL + '/seller/onboarding', {
-        method: 'POST',
+      const response = await fetch(apiUrl("/seller/onboarding"), {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          Authorization: 'Bearer ' + authToken,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: "Bearer " + authToken,
         },
         body: JSON.stringify({ businessName: sellerApplicationName.trim() }),
       });
@@ -515,21 +592,26 @@ export default function Home() {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         const message = Array.isArray(payload?.message)
-          ? payload.message.join(' ')
+          ? payload.message.join(" ")
           : payload?.message;
-        throw new Error(message || 'Não foi possível submeter a candidatura.');
+        throw new Error(message || "Não foi possível submeter a candidatura.");
       }
 
       setSellerProfile(payload as SellerProfile);
       setAuthUser((current) =>
         current
-          ? { ...current, roles: Array.from(new Set([...current.roles, 'SELLER'])) }
+          ? {
+              ...current,
+              roles: Array.from(new Set([...current.roles, "SELLER"])),
+            }
           : current,
       );
-      setSellerApplicationName('');
+      setSellerApplicationName("");
     } catch (cause) {
       setSellerError(
-        cause instanceof Error ? cause.message : 'Não foi possível submeter a candidatura.',
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível submeter a candidatura.",
       );
     } finally {
       setAuthBusy(false);
@@ -541,11 +623,11 @@ export default function Home() {
     const price = newSellerPrice.trim();
 
     if (!selectedCatalogProductId) {
-      setSellerError('Seleccione um produto do catálogo global.');
+      setSellerError("Seleccione um produto do catálogo global.");
       return;
     }
-    if (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0) {
-      setSellerError('Indique um preço válido e superior a zero em Kz.');
+    if (!isPositivePrice(price)) {
+      setSellerError("Indique um preço válido e superior a zero em Kz.");
       return;
     }
 
@@ -553,36 +635,47 @@ export default function Home() {
     setSellerError(null);
 
     try {
-      const response = await fetch(API_BASE_URL + '/seller/products', {
-        method: 'POST',
+      const response = await fetch(apiUrl("/seller/products"), {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          Authorization: 'Bearer ' + authToken,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: "Bearer " + authToken,
         },
         body: JSON.stringify({ productId: selectedCatalogProductId, price }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         const message = Array.isArray(payload?.message)
-          ? payload.message.join(' ')
+          ? payload.message.join(" ")
           : payload?.message;
-        throw new Error(message || 'Não foi possível associar o produto ao estabelecimento.');
+        throw new Error(
+          message || "Não foi possível associar o produto ao estabelecimento.",
+        );
       }
 
-      const productsResponse = await fetch(API_BASE_URL + '/seller/products', {
-        headers: { Accept: 'application/json', Authorization: 'Bearer ' + authToken },
+      const productsResponse = await fetch(apiUrl("/seller/products"), {
+        headers: {
+          Accept: "application/json",
+          Authorization: "Bearer " + authToken,
+        },
       });
       if (!productsResponse.ok) {
-        throw new Error('O produto foi associado, mas não foi possível actualizar a lista.');
+        throw new Error(
+          "O produto foi associado, mas não foi possível actualizar a lista.",
+        );
       }
       const products = await productsResponse.json();
-      setSellerProducts(Array.isArray(products) ? products as SellerProductItem[] : []);
-      setSelectedCatalogProductId('');
-      setNewSellerPrice('');
+      setSellerProducts(
+        Array.isArray(products) ? (products as SellerProductItem[]) : [],
+      );
+      setSelectedCatalogProductId("");
+      setNewSellerPrice("");
     } catch (cause) {
       setSellerError(
-        cause instanceof Error ? cause.message : 'Não foi possível associar o produto.',
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível associar o produto.",
       );
     } finally {
       setAuthBusy(false);
@@ -591,10 +684,10 @@ export default function Home() {
 
   async function updateSellerPrice(item: SellerProductItem) {
     if (!authToken) return;
-    const price = (priceDrafts[item.id] || '').trim();
+    const price = (priceDrafts[item.id] || "").trim();
 
-    if (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0) {
-      setSellerError('Indique um preço válido e superior a zero em Kz.');
+    if (!isPositivePrice(price)) {
+      setSellerError("Indique um preço válido e superior a zero em Kz.");
       return;
     }
 
@@ -603,13 +696,13 @@ export default function Home() {
 
     try {
       const response = await fetch(
-        API_BASE_URL + '/seller/products/' + encodeURIComponent(item.id) + '/price',
+        apiUrl("/seller/products/" + encodeURIComponent(item.id) + "/price"),
         {
-          method: 'PATCH',
+          method: "PATCH",
           headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            Authorization: 'Bearer ' + authToken,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: "Bearer " + authToken,
           },
           body: JSON.stringify({ price }),
         },
@@ -617,20 +710,24 @@ export default function Home() {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         const message = Array.isArray(payload?.message)
-          ? payload.message.join(' ')
+          ? payload.message.join(" ")
           : payload?.message;
-        throw new Error(message || 'Não foi possível actualizar o preço.');
+        throw new Error(message || "Não foi possível actualizar o preço.");
       }
 
       setSellerProducts((current) =>
         current.map((product) =>
-          product.id === item.id ? { ...product, price: payload.price } : product,
+          product.id === item.id
+            ? { ...product, price: payload.price }
+            : product,
         ),
       );
-      setPriceDrafts((current) => ({ ...current, [item.id]: '' }));
+      setPriceDrafts((current) => ({ ...current, [item.id]: "" }));
     } catch (cause) {
       setSellerError(
-        cause instanceof Error ? cause.message : 'Não foi possível actualizar o preço.',
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível actualizar o preço.",
       );
     } finally {
       setAuthBusy(false);
@@ -642,13 +739,13 @@ export default function Home() {
     const quantity = Number(stockDrafts[item.id]);
 
     if (!Number.isSafeInteger(quantity) || quantity === 0) {
-      setSellerError('Indique uma quantidade inteira diferente de zero.');
+      setSellerError("Indique uma quantidade inteira diferente de zero.");
       return;
     }
 
-    const reason = (stockReasons[item.id] || '').trim();
+    const reason = (stockReasons[item.id] || "").trim();
     if (reason.length < 3) {
-      setSellerError('Indique o motivo do movimento de stock.');
+      setSellerError("Indique o motivo do movimento de stock.");
       return;
     }
 
@@ -657,13 +754,13 @@ export default function Home() {
 
     try {
       const response = await fetch(
-        API_BASE_URL + '/seller/products/' + encodeURIComponent(item.id) + '/stock',
+        apiUrl("/seller/products/" + encodeURIComponent(item.id) + "/stock"),
         {
-          method: 'POST',
+          method: "POST",
           headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            Authorization: 'Bearer ' + authToken,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: "Bearer " + authToken,
           },
           body: JSON.stringify({ quantity, reason }),
         },
@@ -672,24 +769,30 @@ export default function Home() {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         const message = Array.isArray(payload?.message)
-          ? payload.message.join(' ')
+          ? payload.message.join(" ")
           : payload?.message;
-        throw new Error(message || 'Não foi possível actualizar o stock.');
+        throw new Error(message || "Não foi possível actualizar o stock.");
       }
 
-      setStockDrafts((current) => ({ ...current, [item.id]: '' }));
-      setStockReasons((current) => ({ ...current, [item.id]: '' }));
+      setStockDrafts((current) => ({ ...current, [item.id]: "" }));
+      setStockReasons((current) => ({ ...current, [item.id]: "" }));
 
-      const productsResponse = await fetch(API_BASE_URL + '/seller/products', {
-        headers: { Accept: 'application/json', Authorization: 'Bearer ' + authToken },
+      const productsResponse = await fetch(apiUrl("/seller/products"), {
+        headers: {
+          Accept: "application/json",
+          Authorization: "Bearer " + authToken,
+        },
       });
       if (productsResponse.ok) {
         const products = await productsResponse.json();
-        if (Array.isArray(products)) setSellerProducts(products as SellerProductItem[]);
+        if (Array.isArray(products))
+          setSellerProducts(products as SellerProductItem[]);
       }
     } catch (cause) {
       setSellerError(
-        cause instanceof Error ? cause.message : 'Não foi possível actualizar o stock.',
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível actualizar o stock.",
       );
     } finally {
       setAuthBusy(false);
@@ -697,22 +800,26 @@ export default function Home() {
   }
 
   const filteredSellers = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase('pt-AO');
+    const term = search.trim().toLocaleLowerCase("pt-AO");
     if (!term) return sellers;
 
     return sellers.filter((seller) => {
-      const sellerMatches = seller.name.toLocaleLowerCase('pt-AO').includes(term);
+      const sellerMatches = seller.name
+        .toLocaleLowerCase("pt-AO")
+        .includes(term);
       const productMatches = seller.products.some((product) =>
-        product.name.toLocaleLowerCase('pt-AO').includes(term),
+        product.name.toLocaleLowerCase("pt-AO").includes(term),
       );
       return sellerMatches || productMatches;
     });
   }, [sellers, search]);
 
   const availableCatalogProducts = useMemo(
-    () => sellerCatalog.filter(
-      (product) => !sellerProducts.some((item) => item.productId === product.id),
-    ),
+    () =>
+      sellerCatalog.filter(
+        (product) =>
+          !sellerProducts.some((item) => item.productId === product.id),
+      ),
     [sellerCatalog, sellerProducts],
   );
 
@@ -727,7 +834,9 @@ export default function Home() {
         <ScrollView
           contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={refresh} />
+          }
         >
           <View style={styles.header}>
             <View>
@@ -739,13 +848,16 @@ export default function Home() {
             </View>
           </View>
 
-          {activeTab === 'home' ? (
+          {activeTab === "home" ? (
             <>
               <View style={styles.hero}>
                 <Text style={styles.heroEyebrow}>GÁS DE COZINHA</Text>
-                <Text style={styles.heroTitle}>Encontre vendedores disponíveis.</Text>
+                <Text style={styles.heroTitle}>
+                  Encontre vendedores disponíveis.
+                </Text>
                 <Text style={styles.heroDescription}>
-                  Consulte produtos e preços publicados pelos vendedores aprovados.
+                  Consulte produtos e preços publicados pelos vendedores
+                  aprovados.
                 </Text>
               </View>
 
@@ -761,7 +873,10 @@ export default function Home() {
                   returnKeyType="search"
                 />
                 {search.length > 0 ? (
-                  <Pressable onPress={() => setSearch('')} accessibilityLabel="Limpar pesquisa">
+                  <Pressable
+                    onPress={() => setSearch("")}
+                    accessibilityLabel="Limpar pesquisa"
+                  >
                     <Text style={styles.clearSearch}>Limpar</Text>
                   </Pressable>
                 ) : null}
@@ -771,10 +886,16 @@ export default function Home() {
                 <View>
                   <Text style={styles.sectionTitle}>Vendedores aprovados</Text>
                   <Text style={styles.sectionSubtitle}>
-                    {loading ? 'A consultar marketplace…' : `${filteredSellers.length} resultado(s)`}
+                    {loading
+                      ? "A consultar marketplace…"
+                      : `${filteredSellers.length} resultado(s)`}
                   </Text>
                 </View>
-                <Pressable onPress={refresh} style={styles.refreshButton} accessibilityRole="button">
+                <Pressable
+                  onPress={refresh}
+                  style={styles.refreshButton}
+                  accessibilityRole="button"
+                >
                   <Text style={styles.refreshText}>Actualizar</Text>
                 </Pressable>
               </View>
@@ -782,14 +903,19 @@ export default function Home() {
               {loading ? (
                 <View style={styles.statePanel}>
                   <ActivityIndicator size="large" color="#f47b20" />
-                  <Text style={styles.stateText}>A carregar vendedores e produtos…</Text>
+                  <Text style={styles.stateText}>
+                    A carregar vendedores e produtos…
+                  </Text>
                 </View>
               ) : error ? (
                 <View style={styles.errorPanel}>
-                  <Text style={styles.errorTitle}>Não foi possível carregar o marketplace</Text>
+                  <Text style={styles.errorTitle}>
+                    Não foi possível carregar o marketplace
+                  </Text>
                   <Text style={styles.errorText}>{error}</Text>
                   <Text style={styles.errorHint}>
-                    Confirme se a API está activa e se o endereço API_BASE_URL aponta para o endereço correcto.
+                    Confirme se a API está activa e se EXPO_PUBLIC_API_BASE_URL
+                    aponta para o endereço correcto.
                   </Text>
                   <Pressable onPress={refresh} style={styles.retryButton}>
                     <Text style={styles.retryButtonText}>Tentar novamente</Text>
@@ -798,19 +924,23 @@ export default function Home() {
               ) : filteredSellers.length === 0 ? (
                 <View style={styles.statePanel}>
                   <Text style={styles.emptyTitle}>
-                    {search ? 'Nenhum resultado encontrado' : 'Ainda não há vendedores disponíveis'}
+                    {search
+                      ? "Nenhum resultado encontrado"
+                      : "Ainda não há vendedores disponíveis"}
                   </Text>
                   <Text style={styles.stateText}>
                     {search
-                      ? 'Experimente pesquisar por outro nome de vendedor ou produto.'
-                      : 'Os vendedores aprovados e os seus produtos aparecerão aqui quando forem registados.'}
+                      ? "Experimente pesquisar por outro nome de vendedor ou produto."
+                      : "Os vendedores aprovados e os seus produtos aparecerão aqui quando forem registados."}
                   </Text>
                 </View>
               ) : (
-                filteredSellers.map((seller) => <SellerCard key={seller.id} seller={seller} />)
+                filteredSellers.map((seller) => (
+                  <SellerCard key={seller.id} seller={seller} />
+                ))
               )}
             </>
-          ) : activeTab === 'orders' ? (
+          ) : activeTab === "orders" ? (
             <InformationPanel
               title="Os seus pedidos"
               description="O histórico e o acompanhamento de encomendas serão activados depois de concluirmos a autenticação e o registo transaccional dos pedidos."
@@ -820,13 +950,17 @@ export default function Home() {
               {authRestoring ? (
                 <View style={styles.statePanel}>
                   <ActivityIndicator size="large" color="#f47b20" />
-                  <Text style={styles.stateText}>A validar a sessão guardada…</Text>
+                  <Text style={styles.stateText}>
+                    A validar a sessão guardada…
+                  </Text>
                 </View>
               ) : authUser && authToken ? (
                 <>
                   <View style={styles.profileCard}>
                     <Text style={styles.profileEyebrow}>A SUA CONTA</Text>
-                    <Text style={styles.profileName}>{authUser.name || 'Utilizador Gás Express'}</Text>
+                    <Text style={styles.profileName}>
+                      {authUser.name || "Utilizador Gás Express"}
+                    </Text>
                     <Text style={styles.profilePhone}>{authUser.phone}</Text>
                     <View style={styles.roleChips}>
                       {authUser.roles.map((role) => (
@@ -838,59 +972,85 @@ export default function Home() {
                     <Pressable
                       onPress={logout}
                       disabled={authBusy}
-                      style={[styles.secondaryButton, authBusy && styles.buttonDisabled]}
+                      style={[
+                        styles.secondaryButton,
+                        authBusy && styles.buttonDisabled,
+                      ]}
                     >
                       <Text style={styles.secondaryButtonText}>
-                        {authBusy ? 'A terminar sessão…' : 'Terminar sessão'}
+                        {authBusy ? "A terminar sessão…" : "Terminar sessão"}
                       </Text>
                     </Pressable>
                   </View>
 
-                  {authUser.roles.includes('SELLER') ? (
+                  {authUser.roles.includes("SELLER") ? (
                     <View style={styles.profileCard}>
                       <Text style={styles.sectionTitle}>Área do vendedor</Text>
                       {sellerLoading ? (
                         <View style={styles.inlineLoading}>
                           <ActivityIndicator color="#f47b20" />
-                          <Text style={styles.stateText}>A carregar o estabelecimento…</Text>
+                          <Text style={styles.stateText}>
+                            A carregar o estabelecimento…
+                          </Text>
                         </View>
                       ) : sellerError ? (
                         <Text style={styles.formError}>{sellerError}</Text>
                       ) : sellerProfile?.approved ? (
                         <>
-                          <Text style={styles.profileName}>{sellerProfile.businessName}</Text>
-                          <Text style={styles.approvedStatus}>Estabelecimento aprovado</Text>
+                          <Text style={styles.profileName}>
+                            {sellerProfile.businessName}
+                          </Text>
+                          <Text style={styles.approvedStatus}>
+                            Estabelecimento aprovado
+                          </Text>
                           <Text style={styles.sectionSubtitle}>
                             {sellerProducts.length} produto(s) associado(s)
                           </Text>
 
                           <View style={styles.managedProduct}>
-                            <Text style={styles.sectionTitle}>Adicionar produto</Text>
+                            <Text style={styles.sectionTitle}>
+                              Adicionar produto
+                            </Text>
                             <Text style={styles.formHint}>
-                              Seleccione um artigo do catálogo global e defina o preço praticado pelo seu estabelecimento.
+                              Seleccione um artigo do catálogo global e defina o
+                              preço praticado pelo seu estabelecimento.
                             </Text>
                             {availableCatalogProducts.length === 0 ? (
                               <Text style={styles.formHint}>
-                                O catálogo global ainda não tem produtos activos. Contacte a administração para os cadastrar.
+                                O catálogo global ainda não tem produtos
+                                activos. Contacte a administração para os
+                                cadastrar.
                               </Text>
                             ) : (
                               availableCatalogProducts.map((product) => (
                                 <Pressable
                                   key={product.id}
-                                  onPress={() => setSelectedCatalogProductId(product.id)}
+                                  onPress={() =>
+                                    setSelectedCatalogProductId(product.id)
+                                  }
                                   style={[
                                     styles.catalogChoice,
-                                    selectedCatalogProductId === product.id && styles.catalogChoiceSelected,
+                                    selectedCatalogProductId === product.id &&
+                                      styles.catalogChoiceSelected,
                                   ]}
                                   accessibilityRole="radio"
-                                  accessibilityState={{ selected: selectedCatalogProductId === product.id }}
+                                  accessibilityState={{
+                                    selected:
+                                      selectedCatalogProductId === product.id,
+                                  }}
                                 >
                                   <View style={styles.productCopy}>
-                                    <Text style={styles.productName}>{product.name}</Text>
-                                    <Text style={styles.productStock}>{product.capacityKg} kg</Text>
+                                    <Text style={styles.productName}>
+                                      {product.name}
+                                    </Text>
+                                    <Text style={styles.productStock}>
+                                      {product.capacityKg} kg
+                                    </Text>
                                   </View>
                                   <Text style={styles.catalogChoiceMark}>
-                                    {selectedCatalogProductId === product.id ? 'Seleccionado' : 'Seleccionar'}
+                                    {selectedCatalogProductId === product.id
+                                      ? "Seleccionado"
+                                      : "Seleccionar"}
                                   </Text>
                                 </Pressable>
                               ))
@@ -905,14 +1065,21 @@ export default function Home() {
                             />
                             <Pressable
                               onPress={addSellerProduct}
-                              disabled={authBusy || availableCatalogProducts.length === 0}
+                              disabled={
+                                authBusy ||
+                                availableCatalogProducts.length === 0
+                              }
                               style={[
                                 styles.primaryButton,
-                                (authBusy || availableCatalogProducts.length === 0) && styles.buttonDisabled,
+                                (authBusy ||
+                                  availableCatalogProducts.length === 0) &&
+                                  styles.buttonDisabled,
                               ]}
                             >
                               <Text style={styles.primaryButtonText}>
-                                {authBusy ? 'A guardar…' : 'Associar produto ao estabelecimento'}
+                                {authBusy
+                                  ? "A guardar…"
+                                  : "Associar produto ao estabelecimento"}
                               </Text>
                             </Pressable>
                           </View>
@@ -925,18 +1092,24 @@ export default function Home() {
                                     {item.name} · {item.capacityKg} kg
                                   </Text>
                                   <Text style={styles.productStock}>
-                                    Stock físico: {item.stock.physical} · Reservado: {item.stock.reserved}
+                                    Stock físico: {item.stock.physical} ·
+                                    Reservado: {item.stock.reserved}
                                   </Text>
                                   <Text style={styles.productStock}>
                                     Disponível: {item.stock.available}
                                   </Text>
                                 </View>
-                                <Text style={styles.productPrice}>{formatKz(item.price)}</Text>
+                                <Text style={styles.productPrice}>
+                                  {formatKz(item.price)}
+                                </Text>
                               </View>
                               <TextInput
-                                value={priceDrafts[item.id] || ''}
+                                value={priceDrafts[item.id] || ""}
                                 onChangeText={(value) =>
-                                  setPriceDrafts((current) => ({ ...current, [item.id]: value }))
+                                  setPriceDrafts((current) => ({
+                                    ...current,
+                                    [item.id]: value,
+                                  }))
                                 }
                                 keyboardType="decimal-pad"
                                 placeholder="Novo preço de venda em Kz"
@@ -946,14 +1119,22 @@ export default function Home() {
                               <Pressable
                                 onPress={() => updateSellerPrice(item)}
                                 disabled={authBusy}
-                                style={[styles.secondaryButton, authBusy && styles.buttonDisabled]}
+                                style={[
+                                  styles.secondaryButton,
+                                  authBusy && styles.buttonDisabled,
+                                ]}
                               >
-                                <Text style={styles.secondaryButtonText}>Actualizar preço</Text>
+                                <Text style={styles.secondaryButtonText}>
+                                  Actualizar preço
+                                </Text>
                               </Pressable>
                               <TextInput
-                                value={stockDrafts[item.id] || ''}
+                                value={stockDrafts[item.id] || ""}
                                 onChangeText={(value) =>
-                                  setStockDrafts((current) => ({ ...current, [item.id]: value }))
+                                  setStockDrafts((current) => ({
+                                    ...current,
+                                    [item.id]: value,
+                                  }))
                                 }
                                 keyboardType="numbers-and-punctuation"
                                 placeholder="Quantidade (+ entrada / - saída)"
@@ -961,9 +1142,12 @@ export default function Home() {
                                 style={styles.formInput}
                               />
                               <TextInput
-                                value={stockReasons[item.id] || ''}
+                                value={stockReasons[item.id] || ""}
                                 onChangeText={(value) =>
-                                  setStockReasons((current) => ({ ...current, [item.id]: value }))
+                                  setStockReasons((current) => ({
+                                    ...current,
+                                    [item.id]: value,
+                                  }))
                                 }
                                 placeholder="Motivo do movimento"
                                 placeholderTextColor="#8994a5"
@@ -972,32 +1156,46 @@ export default function Home() {
                               <Pressable
                                 onPress={() => adjustSellerStock(item)}
                                 disabled={authBusy}
-                                style={[styles.primaryButton, authBusy && styles.buttonDisabled]}
+                                style={[
+                                  styles.primaryButton,
+                                  authBusy && styles.buttonDisabled,
+                                ]}
                               >
-                                <Text style={styles.primaryButtonText}>Registar movimento de stock</Text>
+                                <Text style={styles.primaryButtonText}>
+                                  Registar movimento de stock
+                                </Text>
                               </Pressable>
                             </View>
                           ))}
                           {sellerProducts.length === 0 ? (
                             <Text style={styles.formHint}>
-                              Ainda não existem produtos associados ao estabelecimento.
+                              Ainda não existem produtos associados ao
+                              estabelecimento.
                             </Text>
                           ) : null}
                         </>
                       ) : (
                         <>
-                          <Text style={styles.pendingStatus}>Candidatura em análise</Text>
+                          <Text style={styles.pendingStatus}>
+                            Candidatura em análise
+                          </Text>
                           <Text style={styles.formHint}>
-                            O estabelecimento ainda aguarda aprovação administrativa. A gestão de catálogo e stock só fica disponível depois da aprovação.
+                            O estabelecimento ainda aguarda aprovação
+                            administrativa. A gestão de catálogo e stock só fica
+                            disponível depois da aprovação.
                           </Text>
                         </>
                       )}
                     </View>
                   ) : (
                     <View style={styles.profileCard}>
-                      <Text style={styles.sectionTitle}>Tornar-se vendedor</Text>
+                      <Text style={styles.sectionTitle}>
+                        Tornar-se vendedor
+                      </Text>
                       <Text style={styles.formHint}>
-                        Submeta os dados do estabelecimento. A equipa administrativa irá validar a candidatura antes de activar a gestão de produtos e stock.
+                        Submeta os dados do estabelecimento. A equipa
+                        administrativa irá validar a candidatura antes de
+                        activar a gestão de produtos e stock.
                       </Text>
                       <TextInput
                         value={sellerApplicationName}
@@ -1009,17 +1207,23 @@ export default function Home() {
                       />
                       <Pressable
                         onPress={submitSellerApplication}
-                        disabled={authBusy || sellerApplicationName.trim().length < 2}
+                        disabled={
+                          authBusy || sellerApplicationName.trim().length < 2
+                        }
                         style={[
                           styles.primaryButton,
-                          (authBusy || sellerApplicationName.trim().length < 2) && styles.buttonDisabled,
+                          (authBusy ||
+                            sellerApplicationName.trim().length < 2) &&
+                            styles.buttonDisabled,
                         ]}
                       >
                         <Text style={styles.primaryButtonText}>
-                          {authBusy ? 'A submeter…' : 'Submeter candidatura'}
+                          {authBusy ? "A submeter…" : "Submeter candidatura"}
                         </Text>
                       </Pressable>
-                      {sellerError ? <Text style={styles.formError}>{sellerError}</Text> : null}
+                      {sellerError ? (
+                        <Text style={styles.formError}>{sellerError}</Text>
+                      ) : null}
                     </View>
                   )}
                 </>
@@ -1027,37 +1231,57 @@ export default function Home() {
                 <View style={styles.profileCard}>
                   <Text style={styles.profileEyebrow}>ACESSO SEGURO</Text>
                   <Text style={styles.sectionTitle}>
-                    {otpRequested ? 'Confirmar número' : 'Entrar ou criar conta'}
+                    {otpRequested
+                      ? "Confirmar número"
+                      : "Entrar ou criar conta"}
                   </Text>
                   {!otpRequested ? (
                     <>
                       <View style={styles.authModeRow}>
                         <Pressable
                           onPress={() => {
-                            setAuthMode('LOGIN');
+                            setAuthMode("LOGIN");
                             setAuthError(null);
                             setAuthMessage(null);
                           }}
-                          style={[styles.authModeButton, authMode === 'LOGIN' && styles.authModeButtonActive]}
+                          style={[
+                            styles.authModeButton,
+                            authMode === "LOGIN" && styles.authModeButtonActive,
+                          ]}
                         >
-                          <Text style={[styles.authModeText, authMode === 'LOGIN' && styles.authModeTextActive]}>
+                          <Text
+                            style={[
+                              styles.authModeText,
+                              authMode === "LOGIN" && styles.authModeTextActive,
+                            ]}
+                          >
                             Entrar
                           </Text>
                         </Pressable>
                         <Pressable
                           onPress={() => {
-                            setAuthMode('REGISTER');
+                            setAuthMode("REGISTER");
                             setAuthError(null);
                             setAuthMessage(null);
                           }}
-                          style={[styles.authModeButton, authMode === 'REGISTER' && styles.authModeButtonActive]}
+                          style={[
+                            styles.authModeButton,
+                            authMode === "REGISTER" &&
+                              styles.authModeButtonActive,
+                          ]}
                         >
-                          <Text style={[styles.authModeText, authMode === 'REGISTER' && styles.authModeTextActive]}>
+                          <Text
+                            style={[
+                              styles.authModeText,
+                              authMode === "REGISTER" &&
+                                styles.authModeTextActive,
+                            ]}
+                          >
                             Criar conta
                           </Text>
                         </Pressable>
                       </View>
-                      {authMode === 'REGISTER' ? (
+                      {authMode === "REGISTER" ? (
                         <TextInput
                           value={authName}
                           onChangeText={setAuthName}
@@ -1081,21 +1305,27 @@ export default function Home() {
                         disabled={authBusy || authPhone.trim().length < 9}
                         style={[
                           styles.primaryButton,
-                          (authBusy || authPhone.trim().length < 9) && styles.buttonDisabled,
+                          (authBusy || authPhone.trim().length < 9) &&
+                            styles.buttonDisabled,
                         ]}
                       >
                         <Text style={styles.primaryButtonText}>
-                          {authBusy ? 'A pedir código…' : 'Enviar código de confirmação'}
+                          {authBusy
+                            ? "A pedir código…"
+                            : "Enviar código de confirmação"}
                         </Text>
                       </Pressable>
                       <Text style={styles.formHint}>
-                        O código será enviado quando o serviço SMS estiver configurado. Em desenvolvimento, a API pode devolver um código de teste.
+                        O código será enviado quando o serviço SMS estiver
+                        configurado. Em desenvolvimento, a API pode devolver um
+                        código de teste.
                       </Text>
                     </>
                   ) : (
                     <>
                       <Text style={styles.formHint}>
-                        Enviámos um pedido de confirmação para {authPhone}. O código tem validade limitada.
+                        Enviámos um pedido de confirmação para {authPhone}. O
+                        código tem validade limitada.
                       </Text>
                       <TextInput
                         value={otpCode}
@@ -1111,28 +1341,35 @@ export default function Home() {
                         disabled={authBusy || !/^\d{6}$/.test(otpCode)}
                         style={[
                           styles.primaryButton,
-                          (authBusy || !/^\d{6}$/.test(otpCode)) && styles.buttonDisabled,
+                          (authBusy || !/^\d{6}$/.test(otpCode)) &&
+                            styles.buttonDisabled,
                         ]}
                       >
                         <Text style={styles.primaryButtonText}>
-                          {authBusy ? 'A validar…' : 'Confirmar e entrar'}
+                          {authBusy ? "A validar…" : "Confirmar e entrar"}
                         </Text>
                       </Pressable>
                       <Pressable
                         onPress={() => {
                           setOtpRequested(false);
-                          setOtpCode('');
+                          setOtpCode("");
                           setAuthError(null);
                           setAuthMessage(null);
                         }}
                         style={styles.secondaryButton}
                       >
-                        <Text style={styles.secondaryButtonText}>Alterar telefone ou modo de acesso</Text>
+                        <Text style={styles.secondaryButtonText}>
+                          Alterar telefone ou modo de acesso
+                        </Text>
                       </Pressable>
                     </>
                   )}
-                  {authMessage ? <Text style={styles.formSuccess}>{authMessage}</Text> : null}
-                  {authError ? <Text style={styles.formError}>{authError}</Text> : null}
+                  {authMessage ? (
+                    <Text style={styles.formSuccess}>{authMessage}</Text>
+                  ) : null}
+                  {authError ? (
+                    <Text style={styles.formError}>{authError}</Text>
+                  ) : null}
                 </View>
               )}
             </View>
@@ -1140,9 +1377,21 @@ export default function Home() {
         </ScrollView>
 
         <View style={styles.bottomNav}>
-          <NavItem label="Início" active={activeTab === 'home'} onPress={() => setActiveTab('home')} />
-          <NavItem label="Pedidos" active={activeTab === 'orders'} onPress={() => setActiveTab('orders')} />
-          <NavItem label="Perfil" active={activeTab === 'profile'} onPress={() => setActiveTab('profile')} />
+          <NavItem
+            label="Início"
+            active={activeTab === "home"}
+            onPress={() => setActiveTab("home")}
+          />
+          <NavItem
+            label="Pedidos"
+            active={activeTab === "orders"}
+            onPress={() => setActiveTab("orders")}
+          />
+          <NavItem
+            label="Perfil"
+            active={activeTab === "profile"}
+            onPress={() => setActiveTab("profile")}
+          />
         </View>
       </View>
     </SafeAreaView>
@@ -1165,98 +1414,405 @@ function NavItem({
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
     >
-      <View style={[styles.navIndicator, active && styles.navIndicatorActive]} />
-      <Text style={[styles.navText, active && styles.navTextActive]}>{label}</Text>
+      <View
+        style={[styles.navIndicator, active && styles.navIndicatorActive]}
+      />
+      <Text style={[styles.navText, active && styles.navTextActive]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#f5f7fb' },
-  page: { flex: 1, backgroundColor: '#f5f7fb' },
+  safeArea: { flex: 1, backgroundColor: "#f5f7fb" },
+  page: { flex: 1, backgroundColor: "#f5f7fb" },
   container: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 28 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  brand: { color: '#172234', fontSize: 19, fontWeight: '900', letterSpacing: 0.5 },
-  location: { color: '#798598', fontSize: 12, marginTop: 4 },
-  headerMark: { height: 44, width: 44, borderRadius: 14, backgroundColor: '#172234', alignItems: 'center', justifyContent: 'center' },
-  headerMarkText: { color: '#fff', fontSize: 22, fontWeight: '900' },
-  hero: { backgroundColor: '#f47b20', borderRadius: 22, padding: 22, minHeight: 172, justifyContent: 'center', overflow: 'hidden' },
-  heroEyebrow: { color: '#ffe6d4', fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
-  heroTitle: { color: '#fff', fontSize: 27, fontWeight: '900', lineHeight: 33, marginTop: 8, maxWidth: 290 },
-  heroDescription: { color: '#fff7f1', fontSize: 13, lineHeight: 19, marginTop: 8, maxWidth: 300 },
-  searchBox: { minHeight: 52, marginTop: 18, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e9edf3', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14 },
-  searchIcon: { fontSize: 22, color: '#8994a5', marginRight: 9 },
-  searchInput: { flex: 1, color: '#172234', fontSize: 14, paddingVertical: 12 },
-  clearSearch: { color: '#d66518', fontWeight: '800', fontSize: 11, paddingLeft: 8 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 25, marginBottom: 12 },
-  sectionTitle: { color: '#172234', fontSize: 18, fontWeight: '900' },
-  sectionSubtitle: { color: '#8994a5', fontSize: 11, marginTop: 4 },
-  refreshButton: { paddingVertical: 8, paddingHorizontal: 11, backgroundColor: '#fff1e7', borderRadius: 10 },
-  refreshText: { color: '#d66518', fontSize: 11, fontWeight: '800' },
-  sellerCard: { backgroundColor: '#fff', borderRadius: 17, borderWidth: 1, borderColor: '#e9edf3', padding: 15, marginBottom: 12 },
-  sellerHeader: { flexDirection: 'row', alignItems: 'center' },
-  sellerMark: { height: 46, width: 46, borderRadius: 13, backgroundColor: '#fff1e7', alignItems: 'center', justifyContent: 'center' },
-  sellerMarkText: { color: '#e66e1a', fontSize: 21, fontWeight: '900' },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  brand: {
+    color: "#172234",
+    fontSize: 19,
+    fontWeight: "900",
+    letterSpacing: 0.5,
+  },
+  location: { color: "#798598", fontSize: 12, marginTop: 4 },
+  headerMark: {
+    height: 44,
+    width: 44,
+    borderRadius: 14,
+    backgroundColor: "#172234",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerMarkText: { color: "#fff", fontSize: 22, fontWeight: "900" },
+  hero: {
+    backgroundColor: "#f47b20",
+    borderRadius: 22,
+    padding: 22,
+    minHeight: 172,
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  heroEyebrow: {
+    color: "#ffe6d4",
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.5,
+  },
+  heroTitle: {
+    color: "#fff",
+    fontSize: 27,
+    fontWeight: "900",
+    lineHeight: 33,
+    marginTop: 8,
+    maxWidth: 290,
+  },
+  heroDescription: {
+    color: "#fff7f1",
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 8,
+    maxWidth: 300,
+  },
+  searchBox: {
+    minHeight: 52,
+    marginTop: 18,
+    borderRadius: 14,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#e9edf3",
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+  },
+  searchIcon: { fontSize: 22, color: "#8994a5", marginRight: 9 },
+  searchInput: { flex: 1, color: "#172234", fontSize: 14, paddingVertical: 12 },
+  clearSearch: {
+    color: "#d66518",
+    fontWeight: "800",
+    fontSize: 11,
+    paddingLeft: 8,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 25,
+    marginBottom: 12,
+  },
+  sectionTitle: { color: "#172234", fontSize: 18, fontWeight: "900" },
+  sectionSubtitle: { color: "#8994a5", fontSize: 11, marginTop: 4 },
+  refreshButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    backgroundColor: "#fff1e7",
+    borderRadius: 10,
+  },
+  refreshText: { color: "#d66518", fontSize: 11, fontWeight: "800" },
+  sellerCard: {
+    backgroundColor: "#fff",
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: "#e9edf3",
+    padding: 15,
+    marginBottom: 12,
+  },
+  sellerHeader: { flexDirection: "row", alignItems: "center" },
+  sellerMark: {
+    height: 46,
+    width: 46,
+    borderRadius: 13,
+    backgroundColor: "#fff1e7",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sellerMarkText: { color: "#e66e1a", fontSize: 21, fontWeight: "900" },
   sellerHeading: { flex: 1, marginLeft: 11 },
-  sellerName: { color: '#172234', fontSize: 15, fontWeight: '900' },
-  sellerCaption: { color: '#8792a3', fontSize: 11, marginTop: 4 },
-  approvedBadge: { paddingVertical: 5, paddingHorizontal: 8, borderRadius: 8, backgroundColor: '#e8f7ef' },
-  approvedText: { color: '#177b50', fontSize: 10, fontWeight: '800' },
-  products: { marginTop: 14, borderTopWidth: 1, borderTopColor: '#f0f2f6', paddingTop: 4 },
-  productLine: { minHeight: 47, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#f3f5f8', gap: 10 },
+  sellerName: { color: "#172234", fontSize: 15, fontWeight: "900" },
+  sellerCaption: { color: "#8792a3", fontSize: 11, marginTop: 4 },
+  approvedBadge: {
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    backgroundColor: "#e8f7ef",
+  },
+  approvedText: { color: "#177b50", fontSize: 10, fontWeight: "800" },
+  products: {
+    marginTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: "#f0f2f6",
+    paddingTop: 4,
+  },
+  productLine: {
+    minHeight: 47,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    borderBottomWidth: 1,
+    borderBottomColor: "#f3f5f8",
+    gap: 10,
+  },
   productCopy: { flex: 1 },
-  productName: { color: '#273447', fontSize: 12, fontWeight: '700' },
-  productStock: { color: '#19845b', fontSize: 10, marginTop: 4 },
-  productPrice: { color: '#172234', fontSize: 12, fontWeight: '900' },
-  emptyStock: { color: '#8792a3', fontSize: 12, paddingVertical: 12, lineHeight: 18 },
-  statePanel: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#e9edf3', borderRadius: 16, padding: 22, alignItems: 'center', marginTop: 6 },
-  stateText: { color: '#7c8798', fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 10 },
-  emptyTitle: { color: '#172234', fontSize: 14, fontWeight: '900', textAlign: 'center' },
-  errorPanel: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#f6d6cc', borderRadius: 16, padding: 18, marginTop: 6 },
-  errorTitle: { color: '#9e341c', fontSize: 14, fontWeight: '900' },
-  errorText: { color: '#6b7280', fontSize: 12, lineHeight: 18, marginTop: 8 },
-  errorHint: { color: '#8994a5', fontSize: 11, lineHeight: 17, marginTop: 7 },
-  retryButton: { marginTop: 15, backgroundColor: '#172234', borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
-  retryButtonText: { color: '#fff', fontSize: 12, fontWeight: '800' },
-  informationPanel: { backgroundColor: '#fff', marginTop: 20, padding: 22, borderRadius: 18, borderWidth: 1, borderColor: '#e9edf3', alignItems: 'center' },
-  informationIcon: { height: 42, width: 42, borderRadius: 21, backgroundColor: '#fff1e7', alignItems: 'center', justifyContent: 'center' },
-  informationIconText: { color: '#d66518', fontSize: 20, fontWeight: '900' },
-  informationTitle: { color: '#172234', fontSize: 18, fontWeight: '900', textAlign: 'center', marginTop: 15 },
-  informationDescription: { color: '#758195', fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 9 },
-  bottomNav: { minHeight: 66, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#e9edf3', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 12 },
-  navItem: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 10 },
-  navIndicator: { width: 5, height: 5, borderRadius: 3, backgroundColor: 'transparent', marginBottom: 7 },
-  navIndicatorActive: { width: 18, backgroundColor: '#f47b20' },
-  navText: { color: '#9aa4b2', fontSize: 11, fontWeight: '600' },
-  navTextActive: { color: '#172234', fontWeight: '900' },
+  productName: { color: "#273447", fontSize: 12, fontWeight: "700" },
+  productStock: { color: "#19845b", fontSize: 10, marginTop: 4 },
+  productPrice: { color: "#172234", fontSize: 12, fontWeight: "900" },
+  emptyStock: {
+    color: "#8792a3",
+    fontSize: 12,
+    paddingVertical: 12,
+    lineHeight: 18,
+  },
+  statePanel: {
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#e9edf3",
+    borderRadius: 16,
+    padding: 22,
+    alignItems: "center",
+    marginTop: 6,
+  },
+  stateText: {
+    color: "#7c8798",
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: "center",
+    marginTop: 10,
+  },
+  emptyTitle: {
+    color: "#172234",
+    fontSize: 14,
+    fontWeight: "900",
+    textAlign: "center",
+  },
+  errorPanel: {
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#f6d6cc",
+    borderRadius: 16,
+    padding: 18,
+    marginTop: 6,
+  },
+  errorTitle: { color: "#9e341c", fontSize: 14, fontWeight: "900" },
+  errorText: { color: "#6b7280", fontSize: 12, lineHeight: 18, marginTop: 8 },
+  errorHint: { color: "#8994a5", fontSize: 11, lineHeight: 17, marginTop: 7 },
+  retryButton: {
+    marginTop: 15,
+    backgroundColor: "#172234",
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: "center",
+  },
+  retryButtonText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  informationPanel: {
+    backgroundColor: "#fff",
+    marginTop: 20,
+    padding: 22,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#e9edf3",
+    alignItems: "center",
+  },
+  informationIcon: {
+    height: 42,
+    width: 42,
+    borderRadius: 21,
+    backgroundColor: "#fff1e7",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  informationIconText: { color: "#d66518", fontSize: 20, fontWeight: "900" },
+  informationTitle: {
+    color: "#172234",
+    fontSize: 18,
+    fontWeight: "900",
+    textAlign: "center",
+    marginTop: 15,
+  },
+  informationDescription: {
+    color: "#758195",
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: "center",
+    marginTop: 9,
+  },
+  bottomNav: {
+    minHeight: 66,
+    backgroundColor: "#fff",
+    borderTopWidth: 1,
+    borderTopColor: "#e9edf3",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-around",
+    paddingHorizontal: 12,
+  },
+  navItem: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+  },
+  navIndicator: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: "transparent",
+    marginBottom: 7,
+  },
+  navIndicatorActive: { width: 18, backgroundColor: "#f47b20" },
+  navText: { color: "#9aa4b2", fontSize: 11, fontWeight: "600" },
+  navTextActive: { color: "#172234", fontWeight: "900" },
   profileContainer: { gap: 14, marginTop: 10 },
-  profileCard: { backgroundColor: '#fff', borderRadius: 17, borderWidth: 1, borderColor: '#e9edf3', padding: 18 },
-  profileEyebrow: { color: '#e66e1a', fontSize: 10, fontWeight: '900', letterSpacing: 1.3 },
-  profileName: { color: '#172234', fontSize: 17, fontWeight: '900', marginTop: 9 },
-  profilePhone: { color: '#8994a5', fontSize: 12, marginTop: 4 },
-  roleChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 13, marginBottom: 13 },
-  roleChip: { backgroundColor: '#f1f4f8', borderRadius: 9, paddingVertical: 6, paddingHorizontal: 9 },
-  roleChipText: { color: '#596579', fontSize: 10, fontWeight: '800' },
-  authModeRow: { flexDirection: 'row', backgroundColor: '#f1f4f8', borderRadius: 12, padding: 4, marginTop: 15, marginBottom: 13 },
-  authModeButton: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 9 },
-  authModeButtonActive: { backgroundColor: '#fff' },
-  authModeText: { color: '#8994a5', fontSize: 12, fontWeight: '700' },
-  authModeTextActive: { color: '#172234', fontWeight: '900' },
-  formInput: { minHeight: 48, borderWidth: 1, borderColor: '#e5eaf1', borderRadius: 11, paddingHorizontal: 13, color: '#172234', fontSize: 13, marginTop: 11, backgroundColor: '#fff' },
-  primaryButton: { minHeight: 46, backgroundColor: '#172234', borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 12, marginTop: 13 },
-  primaryButtonText: { color: '#fff', fontSize: 12, fontWeight: '900', textAlign: 'center' },
-  secondaryButton: { minHeight: 42, backgroundColor: '#f4f6f9', borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10, marginTop: 9 },
-  secondaryButtonText: { color: '#4e5b70', fontSize: 11, fontWeight: '800', textAlign: 'center' },
+  profileCard: {
+    backgroundColor: "#fff",
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: "#e9edf3",
+    padding: 18,
+  },
+  profileEyebrow: {
+    color: "#e66e1a",
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.3,
+  },
+  profileName: {
+    color: "#172234",
+    fontSize: 17,
+    fontWeight: "900",
+    marginTop: 9,
+  },
+  profilePhone: { color: "#8994a5", fontSize: 12, marginTop: 4 },
+  roleChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 7,
+    marginTop: 13,
+    marginBottom: 13,
+  },
+  roleChip: {
+    backgroundColor: "#f1f4f8",
+    borderRadius: 9,
+    paddingVertical: 6,
+    paddingHorizontal: 9,
+  },
+  roleChipText: { color: "#596579", fontSize: 10, fontWeight: "800" },
+  authModeRow: {
+    flexDirection: "row",
+    backgroundColor: "#f1f4f8",
+    borderRadius: 12,
+    padding: 4,
+    marginTop: 15,
+    marginBottom: 13,
+  },
+  authModeButton: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 10,
+    borderRadius: 9,
+  },
+  authModeButtonActive: { backgroundColor: "#fff" },
+  authModeText: { color: "#8994a5", fontSize: 12, fontWeight: "700" },
+  authModeTextActive: { color: "#172234", fontWeight: "900" },
+  formInput: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: "#e5eaf1",
+    borderRadius: 11,
+    paddingHorizontal: 13,
+    color: "#172234",
+    fontSize: 13,
+    marginTop: 11,
+    backgroundColor: "#fff",
+  },
+  primaryButton: {
+    minHeight: 46,
+    backgroundColor: "#172234",
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginTop: 13,
+  },
+  primaryButtonText: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "900",
+    textAlign: "center",
+  },
+  secondaryButton: {
+    minHeight: 42,
+    backgroundColor: "#f4f6f9",
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginTop: 9,
+  },
+  secondaryButtonText: {
+    color: "#4e5b70",
+    fontSize: 11,
+    fontWeight: "800",
+    textAlign: "center",
+  },
   buttonDisabled: { opacity: 0.45 },
-  formHint: { color: '#8994a5', fontSize: 11, lineHeight: 17, marginTop: 10 },
-  formError: { color: '#b13c28', fontSize: 11, lineHeight: 17, marginTop: 10 },
-  formSuccess: { color: '#177b50', fontSize: 11, lineHeight: 17, marginTop: 10, fontWeight: '700' },
-  approvedStatus: { color: '#177b50', fontSize: 11, fontWeight: '800', marginTop: 5 },
-  pendingStatus: { color: '#a45a0a', fontSize: 13, fontWeight: '900', marginTop: 12 },
-  inlineLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14 },
-  managedProduct: { paddingTop: 13, marginTop: 12, borderTopWidth: 1, borderTopColor: '#edf0f5' },
-  managedProductHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  catalogChoice: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: '#e8edf3', borderRadius: 11, paddingHorizontal: 12, paddingVertical: 9, marginTop: 8 },
-  catalogChoiceSelected: { borderColor: '#f47b20', backgroundColor: '#fff8f2' },
-  catalogChoiceMark: { color: '#d66518', fontSize: 10, fontWeight: '800' },
+  formHint: { color: "#8994a5", fontSize: 11, lineHeight: 17, marginTop: 10 },
+  formError: { color: "#b13c28", fontSize: 11, lineHeight: 17, marginTop: 10 },
+  formSuccess: {
+    color: "#177b50",
+    fontSize: 11,
+    lineHeight: 17,
+    marginTop: 10,
+    fontWeight: "700",
+  },
+  approvedStatus: {
+    color: "#177b50",
+    fontSize: 11,
+    fontWeight: "800",
+    marginTop: 5,
+  },
+  pendingStatus: {
+    color: "#a45a0a",
+    fontSize: 13,
+    fontWeight: "900",
+    marginTop: 12,
+  },
+  inlineLoading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 14,
+  },
+  managedProduct: {
+    paddingTop: 13,
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#edf0f5",
+  },
+  managedProductHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  catalogChoice: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: "#e8edf3",
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginTop: 8,
+  },
+  catalogChoiceSelected: { borderColor: "#f47b20", backgroundColor: "#fff8f2" },
+  catalogChoiceMark: { color: "#d66518", fontSize: 10, fontWeight: "800" },
 });

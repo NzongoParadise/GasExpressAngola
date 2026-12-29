@@ -27,7 +27,7 @@ Este monorepositório contém uma API NestJS, um painel administrativo Next.js, 
 3. Instalar dependências e gerar o cliente Prisma:
 
    ```powershell
-   pnpm install
+   pnpm.cmd install --frozen-lockfile --store-dir node_modules/.pnpm-store
    pnpm --filter @gas/api db:generate
    ```
 
@@ -39,13 +39,13 @@ Este monorepositório contém uma API NestJS, um painel administrativo Next.js, 
 
    A pasta de migrações criada em `apps/api/prisma/migrations` deve ser versionada no Git. Em ambientes partilhados ou de produção, aplicar apenas migrações já versionadas com `pnpm --filter @gas/api db:migrate:deploy`; não usar `db push` nem criar migrações directamente em produção.
 
-5. Configurar o endereço da API para a aplicação mobile, no início de `apps/mobile/app/index.tsx`:
+5. Configurar o endereço da API para a aplicação mobile através da variável `EXPO_PUBLIC_API_BASE_URL`:
 
    - Android Emulator: `http://10.0.2.2:4000`.
    - iOS Simulator: `http://localhost:4000`.
    - Telemóvel físico: usar o IP LAN do computador na mesma rede Wi-Fi, por exemplo `http://192.168.x.x:4000`.
 
-   O endereço está centralizado na constante `API_BASE_URL`. Em dispositivos físicos, permitir a ligação à porta da API na firewall do computador.
+   Em desenvolvimento, se a variável estiver ausente, o app usa o endereço local adequado ao simulador. Para apontar para um dispositivo físico ou outro ambiente, defina `EXPO_PUBLIC_API_BASE_URL` antes de iniciar o Expo. Builds fora de desenvolvimento exigem um URL HTTPS configurado; não inclua tokens nem segredos nesta variável.
 
 6. Iniciar as aplicações:
 
@@ -71,6 +71,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 ```
 
 O adaptador actual só devolve o código de depuração em desenvolvimento. **Não existe ainda integração com um fornecedor SMS real**; fora de desenvolvimento o pedido de OTP responde com serviço indisponível até o fornecedor ser configurado. Não active o código de depuração em staging ou produção.
+
 ## Painel administrativo
 
 O painel Next.js usa OTP de login e aceita apenas utilizadores com o papel `ADMIN`. O token da API nunca é entregue ao JavaScript do navegador: o Next.js guarda-o num cookie `HttpOnly`, `SameSite=Strict` e `Secure` em produção. As rotas internas fazem proxy autenticado para a API.
@@ -91,6 +92,8 @@ O comando recusa executar se já existir um administrador. Não exponha a creden
 
 - `pnpm typecheck` — verifica os tipos TypeScript.
 - `pnpm build` — compila as aplicações.
+- `pnpm.cmd --filter @gas/mobile build` — exporta o bundle de produção Android com Expo; não gera APK/AAB.
+- Em PowerShell, iniciar o Expo Go: `Set-Location apps/mobile` e depois `pnpm.cmd exec expo start --lan`. Ligue o telefone à mesma rede Wi-Fi e leia o QR code no Expo Go.
 - `pnpm --filter @gas/api test` — executa os testes unitários da API.
 - `pnpm --filter @gas/api db:studio` — abre o Prisma Studio.
 - `pnpm --filter @gas/api db:migrate:deploy` — aplica migrações versionadas.

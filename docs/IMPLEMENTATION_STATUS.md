@@ -6,41 +6,41 @@
 
 ## Auditoria incremental da branch
 
-O commit de referência desta revisão é `84871df` (`audit/production-readiness`), sincronizado com `origin/audit/production-readiness`. A branch `feature/bootstrap` continua preservada no commit `b483466`.
+O commit de referência desta revisão é `b31cfe2` (`audit/production-readiness`), sincronizado com `origin/audit/production-readiness`. A branch `feature/bootstrap` continua preservada no commit `b483466`.
 
 - A API tem 40 ficheiros TypeScript em `src`, incluindo autenticação OTP/sessões, guards RBAC, onboarding e catálogo de vendedores, administração de catálogo, saúde/readiness e calculadora financeira.
 - O mobile consulta catálogo real e inclui login OTP, candidatura e stock básico; o painel inclui sessão administrativa, aprovação inicial de vendedores e catálogo global.
 - `POST /orders` e `GET /orders/:id` continuam deliberadamente indisponíveis (501); não há checkout fictício nem persistência incompleta de encomendas.
 - Os endpoints públicos de vendedores devolviam quantidade exacta de stock apesar de não existir configuração de visibilidade. Esta revisão removeu o campo `availableQuantity` da API pública, dos contratos partilhados e da apresentação mobile; os endpoints autenticados do vendedor continuam a mostrar os valores do próprio inventário.
-- O teste novo de projecção pública cobre `featured` e detalhe de vendedor. A validação local ainda está pendente: o launcher pnpm foi bloqueado pelo sandbox ao aceder à sua store fora do workspace.
+- O teste de projecção pública cobre `featured` e detalhe de vendedor. A instalação local com `pnpm.cmd install --frozen-lockfile --store-dir node_modules/.pnpm-store` concluiu sem alterar o lockfile. A validação local mais recente está registada no final deste documento.
 
 ## Backlog priorizado
 
 ### P0 — bloqueios de segurança antes de piloto
 
-| Tarefa | Dependências | Risco | Critério de aceitação |
-|---|---|---|---|
-| Integrar e validar fornecedor SMS/OTP escolhido | Decisão/contrato com fornecedor, credenciais de teste | OTP não chega ao utilizador; não activar fallback que revele códigos | Testes de adapter, callbacks tratados com segurança e nenhum código em respostas/logs de produção |
-| Rever todos os endpoints privados por RBAC, ownership e abuso | Inventário de endpoints/módulos | IDOR ou operações indevidas em módulos futuros | Testes negativos por papel e utilizador em cada recurso privado; rate limit partilhado entre instâncias antes de exposição pública |
-| Implementar criação e leitura de encomenda transaccional | Definição de regras de transporte/taxas e DTOs; reserva de stock | Overselling, cálculo incompleto, acesso a encomenda alheia | Persistência, snapshot de preço/morada, idempotência, reservas atómicas, ownership e testes de concorrência PostgreSQL |
-| Confirmar que quantidades internas de stock não saem em endpoints públicos | Configuração futura de visibilidade | Exposição comercial do stock | Respostas públicas omitem contagens exactas; testes de contrato/API passam |
+| Tarefa                                                                     | Dependências                                                     | Risco                                                                | Critério de aceitação                                                                                                              |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Integrar e validar fornecedor SMS/OTP escolhido                            | Decisão/contrato com fornecedor, credenciais de teste            | OTP não chega ao utilizador; não activar fallback que revele códigos | Testes de adapter, callbacks tratados com segurança e nenhum código em respostas/logs de produção                                  |
+| Rever todos os endpoints privados por RBAC, ownership e abuso              | Inventário de endpoints/módulos                                  | IDOR ou operações indevidas em módulos futuros                       | Testes negativos por papel e utilizador em cada recurso privado; rate limit partilhado entre instâncias antes de exposição pública |
+| Implementar criação e leitura de encomenda transaccional                   | Definição de regras de transporte/taxas e DTOs; reserva de stock | Overselling, cálculo incompleto, acesso a encomenda alheia           | Persistência, snapshot de preço/morada, idempotência, reservas atómicas, ownership e testes de concorrência PostgreSQL             |
+| Confirmar que quantidades internas de stock não saem em endpoints públicos | Configuração futura de visibilidade                              | Exposição comercial do stock                                         | Respostas públicas omitem contagens exactas; testes de contrato/API passam                                                         |
 
 ### P1 — funcionalidades necessárias para beta
 
-| Tarefa | Dependências | Risco | Critério de aceitação |
-|---|---|---|---|
-| Completar gestão de vendedor e estafeta, incluindo rejeição/suspensão | Estados comerciais aprovados e APIs administrativas | Contas aprovadas indevidamente ou difíceis de revogar | Transições auditadas, RBAC administrativo e testes de acesso |
-| Completar jornada do cliente e vendedor no mobile e operações admin | APIs reais, estado de encomendas e contratos | UI apresentar acções que API ainda não suporta | Fluxos ligados à API, com loading/erro/vazio/offline e testes de integração |
-| Implementar atribuição, recolha, entrega, prova e localização | Área piloto, fornecedor de mapas/rotas e requisitos GPL | ETA/transporte não fiáveis ou recolha excessiva de localização | Estados autorizados, prova persistida, histórico mínimo e testes de ownership |
-| Adicionar testes de integração PostgreSQL e E2E dos fluxos críticos | API transaccional e ambiente de teste isolado | Mocks não detectarem anomalias de concorrência | CI testa autorização, concorrência, idempotência e migrações em base descartável |
+| Tarefa                                                                | Dependências                                            | Risco                                                          | Critério de aceitação                                                            |
+| --------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Completar gestão de vendedor e estafeta, incluindo rejeição/suspensão | Estados comerciais aprovados e APIs administrativas     | Contas aprovadas indevidamente ou difíceis de revogar          | Transições auditadas, RBAC administrativo e testes de acesso                     |
+| Completar jornada do cliente e vendedor no mobile e operações admin   | APIs reais, estado de encomendas e contratos            | UI apresentar acções que API ainda não suporta                 | Fluxos ligados à API, com loading/erro/vazio/offline e testes de integração      |
+| Implementar atribuição, recolha, entrega, prova e localização         | Área piloto, fornecedor de mapas/rotas e requisitos GPL | ETA/transporte não fiáveis ou recolha excessiva de localização | Estados autorizados, prova persistida, histórico mínimo e testes de ownership    |
+| Adicionar testes de integração PostgreSQL e E2E dos fluxos críticos   | API transaccional e ambiente de teste isolado           | Mocks não detectarem anomalias de concorrência                 | CI testa autorização, concorrência, idempotência e migrações em base descartável |
 
 ### P2 — preparação operacional
 
-| Tarefa | Dependências | Risco | Critério de aceitação |
-|---|---|---|---|
-| Observabilidade, alertas, logs estruturados e política de retenção | Escolha de fornecedor e classificação de dados | Exposição de dados pessoais ou incidentes sem diagnóstico | Redacção de segredos/PII, health checks e alertas validados |
-| Backups, recuperação e staging | Infraestrutura aprovada, responsável operacional | Perda de dados ou deploy sem rollback | Restauro testado, rollback documentado e staging validado |
-| Definir áreas, tarifas, política de cancelamento e liquidação | Aprovação comercial/legal | Valores inventados ou operações GPL não conformes | Decisões registadas antes de activar checkout/logística |
+| Tarefa                                                             | Dependências                                     | Risco                                                     | Critério de aceitação                                       |
+| ------------------------------------------------------------------ | ------------------------------------------------ | --------------------------------------------------------- | ----------------------------------------------------------- |
+| Observabilidade, alertas, logs estruturados e política de retenção | Escolha de fornecedor e classificação de dados   | Exposição de dados pessoais ou incidentes sem diagnóstico | Redacção de segredos/PII, health checks e alertas validados |
+| Backups, recuperação e staging                                     | Infraestrutura aprovada, responsável operacional | Perda de dados ou deploy sem rollback                     | Restauro testado, rollback documentado e staging validado   |
+| Definir áreas, tarifas, política de cancelamento e liquidação      | Aprovação comercial/legal                        | Valores inventados ou operações GPL não conformes         | Decisões registadas antes de activar checkout/logística     |
 
 ## Melhorias aplicadas nesta branch
 
@@ -108,3 +108,17 @@ A validação CI usa uma base de dados descartável criada pelo GitHub Actions. 
 ## Regra de segurança
 
 Não activar pagamento real, checkout, stock operacional ou deploy de produção até estarem concluídos autenticação, autorização, migrações, operações transaccionais, integrações verificadas e testes ponta a ponta. Não substituir os valores comerciais em falta por números de demonstração.
+
+## Continuação mobile e referência Figma
+
+- O mobile aceita `EXPO_PUBLIC_API_BASE_URL`, mantém os endereços de simulador como fallback apenas em desenvolvimento e exige HTTPS fora desse ambiente.
+- A validação de preços no mobile compara a representação decimal como texto e não converte dinheiro para `number`.
+- Foi criada a estrutura `docs/figma-reference/` com pastas para screenshots, especificações e assets; ainda não foram fornecidos exports gráficos ou especificações Dev Mode.
+- A única leitura Figma disponível identificou `17:262` como “Completar experiências Gás Express”, com 850 × 1100 px. Os descendentes foram devolvidos como ocultos; não há conteúdo visual suficiente para confirmar a primeira tela nem os seus componentes.
+- Não foram feitas novas chamadas Figma após a resposta de limite Starter. Não foi aplicada alteração visual baseada em suposições.
+- Para implementar fielmente o frame prioritário, faltam: screenshot/export legível do frame; viewport e breakpoints/estados responsivos; texto e hierarquia visual dos componentes visíveis; tokens ou valores de cores, tipografia, espaçamentos, dimensões, raios e sombras; assets originais e respectivos slots; e especificação de variantes/interacções visíveis. Fornecer esses exports localmente permite retomar sem novas chamadas MCP.
+- A referência local identifica os fluxos existentes e os fluxos funcionais sem ecrã completo; essa lista não é uma interpretação visual do frame.
+- Validação local anterior em 29/12/2026: Prisma Client gerado sem ligação a base de dados; 6 suites/26 testes da API; typecheck e build da API/Admin; typecheck/build TypeScript mobile.
+- Validação desta continuação: dependências de lint instaladas com `pnpm.cmd` e store local; instalação congelada passou. ESLint flat config (ESLint 9.39.5, typescript-eslint 8.77.0 e plugin Next 15.5.31) passou nas quatro workspaces; Prettier passou nos ficheiros alterados; 3 suites/31 testes focados de ownership, stock público e guards admin; typecheck/build API; typecheck Admin; build de produção Admin passou com `next build --no-lint`, após o ESLint separado passar nas quatro workspaces; typecheck mobile; `git diff --check` passou.
+- O build Expo Android (`expo export --platform android`) não foi concluído: a sandbox bloqueou escrita em `C:\Users\Utilizador\.expo\state.json`. Não foi repetida a operação; é necessário permitir esse caminho na política da sandbox para validar o export.
+- O ESLint instalado é 9.39.5, já marcado como sem suporte pelo registry; mantido nesta alteração para evitar uma migração major incompatível não validada com Next.js 15.5.

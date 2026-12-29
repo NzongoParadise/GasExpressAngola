@@ -1,4 +1,4 @@
-import { HttpException, UnauthorizedException } from '@nestjs/common';
+import { UnauthorizedException } from '@nestjs/common';
 import { OtpPurpose, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { OtpDeliveryProvider } from './otp-delivery.provider';
@@ -17,23 +17,32 @@ describe('AuthService', () => {
       otpChallenge: {
         count: jest.fn().mockResolvedValue(0),
         findFirst: jest.fn().mockResolvedValue(null),
-        create: jest.fn().mockImplementation(({ data }: { data: { codeHash: string } }) => {
-          issuedChallenge = { id: 'challenge-1', codeHash: data.codeHash };
-          return Promise.resolve({ id: 'challenge-1' });
-        }),
+        create: jest
+          .fn()
+          .mockImplementation(({ data }: { data: { codeHash: string } }) => {
+            issuedChallenge = { id: 'challenge-1', codeHash: data.codeHash };
+            return Promise.resolve({ id: 'challenge-1' });
+          }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       user: {
         findUnique: jest.fn().mockResolvedValue(null),
-        create: jest.fn().mockImplementation(({ data }: { data: { phone: string; name: string; roles: UserRole[] } }) =>
-          Promise.resolve({
-            id: 'user-1',
-            phone: data.phone,
-            name: data.name,
-            active: true,
-            roles: data.roles,
-          }),
-        ),
+        create: jest
+          .fn()
+          .mockImplementation(
+            ({
+              data,
+            }: {
+              data: { phone: string; name: string; roles: UserRole[] };
+            }) =>
+              Promise.resolve({
+                id: 'user-1',
+                phone: data.phone,
+                name: data.name,
+                active: true,
+                roles: data.roles,
+              }),
+          ),
       },
       authSession: {
         create: jest.fn().mockResolvedValue({ id: 'session-1' }),
@@ -49,19 +58,26 @@ describe('AuthService', () => {
         return (operation as (client: unknown) => Promise<unknown>)(tx);
       }),
       otpChallenge: {
-        findFirst: jest.fn().mockImplementation(() => Promise.resolve(issuedChallenge)),
+        findFirst: jest
+          .fn()
+          .mockImplementation(() => Promise.resolve(issuedChallenge)),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     } as unknown as PrismaService;
 
     provider = {
-      send: jest.fn().mockImplementation((_phone: string, code: string) =>
-        Promise.resolve({ debugCode: code }),
-      ),
+      send: jest
+        .fn()
+        .mockImplementation((_phone: string, code: string) =>
+          Promise.resolve({ debugCode: code }),
+        ),
     };
 
-    service = new AuthService(prisma, provider as unknown as OtpDeliveryProvider);
+    service = new AuthService(
+      prisma,
+      provider as unknown as OtpDeliveryProvider,
+    );
   });
 
   afterEach(() => {

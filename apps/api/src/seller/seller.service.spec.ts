@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SellerService } from './seller.service';
@@ -70,11 +70,13 @@ describe('SellerService', () => {
     };
 
     prisma = {
-      $transaction: jest.fn(async (callback: (client: unknown) => Promise<unknown>) =>
-        callback(tx),
+      $transaction: jest.fn(
+        async (callback: (client: unknown) => Promise<unknown>) => callback(tx),
       ),
       sellerProfile: {
-        findUnique: jest.fn().mockResolvedValue({ id: 'seller-1', approved: true }),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 'seller-1', approved: true }),
       },
     };
 
@@ -167,6 +169,21 @@ describe('SellerService', () => {
     });
   });
 
+  it('does not update or audit a product owned by another seller', async () => {
+    tx.sellerProduct.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      service.updatePrice('user-1', 'other-seller-product', { price: '13000' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(tx.sellerProduct.updateMany).toHaveBeenCalledWith({
+      where: { id: 'other-seller-product', sellerId: 'seller-1' },
+      data: { price: expect.any(Object) },
+    });
+    expect(tx.sellerProduct.findUnique).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
   it('locks inventory and records an audited stock movement', async () => {
     const result = await service.adjustStock('user-1', 'seller-product-1', {
       quantity: 10,
@@ -194,6 +211,23 @@ describe('SellerService', () => {
       reserved: 4,
       available: 16,
     });
+  });
+
+  it('does not change stock or audit a product owned by another seller', async () => {
+    tx.sellerProduct.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.adjustStock('user-1', 'other-seller-product', {
+        quantity: 10,
+        reason: 'Reposição recebida',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.inventory.findUnique).not.toHaveBeenCalled();
+    expect(tx.inventory.update).not.toHaveBeenCalled();
+    expect(tx.inventoryMovement.create).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 
   it('prevents physical stock from dropping below reserved stock', async () => {

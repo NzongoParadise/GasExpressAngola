@@ -23,17 +23,41 @@ describe('MarketplaceController public stock', () => {
 
   let controller: MarketplaceController;
   const prisma = {
+    $transaction: jest.fn((queries: Promise<unknown>[]) =>
+      Promise.all(queries),
+    ),
     sellerProfile: {
+      count: jest.fn(),
       findMany: jest.fn(),
       findFirst: jest.fn(),
     },
   };
 
+  const expectNoExactStock = (value: unknown) => {
+    expect(JSON.stringify(value)).not.toMatch(
+      /"(?:physical|reserved|availableQuantity)"\s*:/,
+    );
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.sellerProfile.count.mockResolvedValue(1);
     prisma.sellerProfile.findMany.mockResolvedValue([seller]);
     prisma.sellerProfile.findFirst.mockResolvedValue(seller);
     controller = new MarketplaceController(prisma as unknown as PrismaService);
+  });
+
+  it('does not disclose exact stock in the paginated public seller listing', async () => {
+    const result = await controller.list();
+
+    expect(result.items[0]).toEqual({
+      id: 'seller-1',
+      name: 'Gás do Bairro',
+      latitude: null,
+      longitude: null,
+      hasAvailableStock: true,
+    });
+    expectNoExactStock(result);
   });
 
   it('does not disclose exact stock in the featured sellers endpoint', async () => {
@@ -44,6 +68,7 @@ describe('MarketplaceController public stock', () => {
       stockLabel: 'Disponível',
     });
     expect(result.products[0]).not.toHaveProperty('availableQuantity');
+    expectNoExactStock(result);
   });
 
   it('does not disclose exact stock in a seller product listing', async () => {
@@ -54,5 +79,6 @@ describe('MarketplaceController public stock', () => {
       stockLabel: 'Disponível',
     });
     expect(result.products[0]).not.toHaveProperty('availableQuantity');
+    expectNoExactStock(result);
   });
 });
